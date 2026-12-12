@@ -94,7 +94,7 @@ const tile = e => `<button class="tile" data-open="${e.id}"><canvas data-ex="${e
 const home = () => `<h1>Qaysi mushakni ishlaymiz?</h1><p class="soft">${g3 === "fail" ? "3D model bu qurilmada ochilmadi. Mushakni ro‘yxatdan tanlang." : `Tanadagi mushakni bosing. ${LIB.length} ta mashqdan moslarini ko‘rsataman.`}</p>
   <div class="map">${duo("Tana")}</div>
   <h2 class="gap">Barcha mushaklar</h2>
-  <div class="grid">${MUSCLES.map(([id, t]) => `<button class="tile" data-mus-open="${id}"><canvas data-mus="${id}" aria-hidden="true"></canvas><b>${t}</b><span class="soft">${listFor(id).length} ta mashq</span></button>`).join("")}</div>`;
+  <div class="grid">${MUSCLES.map(([id, t]) => `<button class="tile" data-mus-open="${id}"><canvas data-mus="${id}" aria-hidden="true"></canvas><b>${t}</b><span class="soft">${listFor(id).length} ta mashq</span></button>`).join("")}</div><p class="src">Mushaklar: <a href="https://www.z-anatomy.com" target="_blank" rel="noopener">Z-Anatomy</a> va BodyParts3D (CC BY-SA). Tana: MakeHuman. <a href="https://github.com/mvbemp/fullbody/blob/main/MANBALAR.md" target="_blank" rel="noopener">Manbalar haqida</a></p>`;
 function muscle(m) {
   const all = listFor(m), rec = advise(m), rest = all.filter(inGear).filter(e => !rec.includes(e));
   const has = Object.keys(GEAR).filter(g => all.some(e => GEAR[g].includes(e.gear)));
@@ -175,7 +175,7 @@ if (X[start]) V = { v: "ex", id: start }; else if (M[start]) V = { v: "muscle", 
 history.replaceState(V, "");
 render();
 (async () => {
-  try { const m = await import("./body3d.js?v=5"); await m.ready("body.bin?v=5"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
+  try { const m = await import("./body3d.js?v=6"); await m.ready("body.bin?v=6"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
   render(scrollY);
 })();
 let rz, rw = innerWidth; addEventListener("resize", () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rz); rz = setTimeout(mount, 200); });

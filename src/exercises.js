@@ -69,7 +69,7 @@ yelkaa1:E({...SIT(.48),pit:-6,hand:[.40,1.18,.07],pole:[.8,-1,.2],g:"o"},{hand:[
  {p:["fdelt","sdelt"],s:["triceps"],az:34,el:8,props:[["seat",.48,0,8,.85],["dbs"]]}),
 yelkaa2:E({...SIT(.48),pit:-5,hand:[.34,1.62,.10],pole:[.8,-1,.2],g:"o"},{hand:[.34,1.20,.14],head:-6},
  {ecc:1,p:["fdelt","sdelt"],s:["triceps"],az:38,el:8,props:[["seat",.48,0,8,.85],["smith",.12,.72],["bar",1.75,BAR]]}),
-yelkaa3:E({...ST,foot:{x:.18,yaw:14},hand:[.28,1.42,.15],pole:[.4,-1,.25],g:"o"},{hand:[.29,1.98,.0],head:4},
+yelkaa3:E({...ST,foot:{x:.18,yaw:14},hand:[.28,1.42,.15],pole:[.6,-1,-.1],g:"o"},{hand:[.29,1.98,.0],pole:[1,-.25,.25],head:4},
  {p:["fdelt","sdelt"],s:["triceps","abs"],az:36,el:6,props:[["bar",1.9,BAR]]}),
 yelkab0:E({...ST,u:[.20,-1,.02],f:[.08,-1,.22],g:[0,.05,-1]},{u:[1,.02,.14],f:[.95,-.06,.34],g:[0,-.12,-1]},
  {p:["sdelt"],s:["fdelt","traps"],az:18,el:6,props:[["dbs"]]}),

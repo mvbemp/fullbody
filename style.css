@@ -36,3 +36,4 @@ canvas{display:block;width:100%}
 .link{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1.5px}
 .seg{display:flex}.ctl{align-items:center}.ctl .seg button{height:44px;font-weight:600}
 .stage.main{padding-top:46px}
+.src{margin-top:34px;font-size:15px;color:var(--soft)}.src a{color:inherit;text-underline-offset:3px}
