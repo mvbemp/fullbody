@@ -1,7 +1,5 @@
 const KEYS = Object.keys(PARTS), $ = s => document.querySelector(s), app = $("#app");
 const tg = window.Telegram?.WebApp, inTg = !!tg?.initData;
-const SIZE = { oyoq: 104, orqa: 96, kokrak: 84, yelka: 72, biceps: 60, triceps: 50 };
-const INK = { oyoq: "#fff", orqa: "#fff", kokrak: "#17252e", yelka: "#fff", biceps: "#17252e", triceps: "#fff" };
 const STORE = "fullbody1";
 let S = { order: ["oyoq", "orqa", "kokrak", "yelka", "biceps", "triceps"], picks: {}, sets: 3, done: {}, view: "body", cur: null, history: [], seen: "" };
 let incoming = null;
@@ -53,42 +51,73 @@ async function share() {
   catch { toast("Nusxalab bo‘lmadi. Ilovani Telegramda oching."); }
 }
 
+/* ---------- 3D: model bitta, rasm har bir kartaning canvas'iga ko‘chiriladi ---------- */
+let G3 = null, g3state = "load"; // load | ok | fail
+const GROUP = { oyoq: ["quads", "hams", "glutes", "calves", "adductors"], kokrak: ["chest"], orqa: ["lats", "traps", "lowback"], yelka: ["fdelt", "sdelt", "rdelt"], biceps: ["biceps"], triceps: ["triceps"] };
+// Bo‘lim kartasidagi yaqin kadr: [burchak, kadrga sig‘adigan nuqtalar]
+const SHOT = { oyoq: [28, [[-.2, .42, 0], [.2, .88, 0]]], kokrak: [18, [[-.2, 1.18, 0], [.2, 1.42, 0]]], orqa: [158, [[-.2, 1.08, 0], [.2, 1.42, 0]]], yelka: [52, [[.05, 1.22, 0], [.3, 1.46, 0]]], biceps: [40, [[.18, 1.14, 0], [.42, 1.38, 0]]], triceps: [128, [[.18, 1.14, 0], [.42, 1.38, 0]]] };
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const stills = {}, view3 = {}; // view3[id] = {az, play, t}
+let live = [], raf = 0, lastT = 0;
+const dpr = () => Math.min(2, devicePixelRatio || 1);
+const fit = c => { const w = Math.round(c.clientWidth * dpr()), h = Math.round(c.clientHeight * dpr()); return { w, h }; };
+function still(c, key, paint) { // bir marta chiziladi, keyin xotiradan olinadi
+  const { w, h } = fit(c); if (!w) return; const k = key + w + "x" + h;
+  if (!stills[k]) { const o = document.createElement("canvas"); paint(o, { w, h }); stills[k] = o; }
+  c.width = w; c.height = h; c.getContext("2d").drawImage(stills[k], 0, 0);
+}
+const lazy = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
+  const c = e.target;
+  if (c.dataset.live) { c._on = e.isIntersecting; if (c._on) kick(); }
+  else if (e.isIntersecting) { lazy.unobserve(c); thumb(c); }
+}), { rootMargin: "120px" }) : null;
+function thumb(c) {
+  const d = c.dataset;
+  if (d.ex) still(c, "e" + d.ex, (o, s) => G3.draw(o, d.ex, .62, { ...s }));
+  if (d.group) { const [az, pts] = SHOT[d.group], lv = Object.fromEntries(GROUP[d.group].map(m => [m, 1])); still(c, "g" + d.group, (o, s) => G3.drawBody(o, lv, az, { ...s, el: 8, pts: pts.map(p => G3.vec(p)) })); }
+}
+const doneLevels = () => { const lv = {}; KEYS.forEach(k => doneN(k) === 2 && GROUP[k].forEach(m => lv[m] = -1)); return lv; };
+function mount() {
+  live = []; lazy?.disconnect(); cancelAnimationFrame(raf); raf = 0;
+  document.body.dataset.g3 = g3state; if (g3state !== "ok") return;
+  const lv = doneLevels();
+  document.querySelectorAll("canvas[data-az]").forEach(c => still(c, "b" + c.dataset.az + JSON.stringify(lv), (o, s) => G3.drawBody(o, lv, +c.dataset.az, s)));
+  document.querySelectorAll("canvas[data-live]").forEach(c => { c._on = true; live.push(c); spin(c); paint(c); lazy?.observe(c); });
+  document.querySelectorAll("canvas[data-ex],canvas[data-group]").forEach(c => lazy ? lazy.observe(c) : thumb(c));
+  kick();
+}
+const V3 = id => view3[id] ||= { az: null, play: !calm, t: 0 };
+function paint(c) { const id = c.dataset.live, v = V3(id), s = fit(c); if (!s.w) return; G3.draw(c, id, G3.phase(v.t), { ...s, az: v.az ?? undefined, t2: G3.phase(v.t + 1.7) }); }
+function kick() { if (!raf && !document.hidden && live.some(c => c._on && V3(c.dataset.live).play)) { lastT = 0; raf = requestAnimationFrame(loop); } }
+function loop(now) {
+  raf = 0; const dt = lastT ? (now - lastT) / 1000 : 0;
+  if (!lastT || dt > .03) { lastT = now; live.forEach(c => { const v = V3(c.dataset.live); if (c._on && v.play) { v.t += Math.min(dt, .1); paint(c); } }); }
+  if (!document.hidden && live.some(c => c._on && V3(c.dataset.live).play)) raf = requestAnimationFrame(loop);
+}
+document.addEventListener("visibilitychange", kick);
+function spin(c) { // barmoq bilan yonga surib, modelni aylantirish
+  const id = c.dataset.live, v = V3(id);
+  c.onpointerdown = e => { const x0 = e.clientX, a0 = v.az ?? G3.EX[id].az ?? 35; c.setPointerCapture(e.pointerId);
+    c.onpointermove = m => { v.az = a0 - (m.clientX - x0) * .7; if (!v.play) paint(c); };
+    c.onpointerup = c.onpointercancel = () => c.onpointermove = null; };
+}
+async function boot3d() {
+  try { const m = await import("./body3d.js?v=3"); await m.ready("body.bin?v=3"); G3 = m; g3state = "ok"; }
+  catch (e) { console.warn(e); g3state = "fail"; }
+  render();
+}
+
 /* ---------- ko‘rinish ---------- */
-function drawBar() {
-  $("header").hidden = S.view !== "finish";
-  const svg = $("#bar"), live = true;
-  if (!svg.querySelector(".plate")) svg.innerHTML =
-    `<rect x="2" y="54" width="356" height="8" rx="2" fill="var(--steel)"/><rect x="126" y="50" width="7" height="16" rx="2" fill="var(--ink)"/><rect x="227" y="50" width="7" height="16" rx="2" fill="var(--ink)"/>` +
-    KEYS.flatMap(k => [0, 1].map(n => `<g class="plate" data-p="${k + n}"><rect x="0" y="${58 - SIZE[k] / 2}" width="16" height="${SIZE[k]}" rx="4" fill="var(--${k})"/></g>`)).join("");
-  S.order.forEach((k, i) => [0, 1].forEach(n => {
-    const g = svg.querySelector(`[data-p="${k + n}"]`);
-    g.style.transform = `translateX(${n ? 236 + i * 18 : 108 - i * 18}px)`;
-    g.classList.toggle("empty", live && !isDone(k, n));
-  }));
-  svg.setAttribute("aria-label", live ? `Shtanga: 12 mashqdan ${count()} tasi bajarildi` : "Shtanga: disklar mushaklar tartibida");
-}
-/* Tana: o‘ng yarmi chizilgan, chap yarmi uning aksi. "" = bosilmaydigan qism. */
-const DELT = "M24 55C36 53 44 62 43 76C43 82 40 86 37 88C33 80 29 70 24 64Z", ARM = "M37 91C43 86 47 93 48 103C49 113 47 122 44 127C38 122 35 110 35 100C35 96 36 93 37 91Z",
-  CALF = "M15 235C22 231 29 231 31 237C35 253 30 276 25 297L17 297C14 276 10 253 15 235Z",
-  REST = ["M44 130C50 127 54 139 57 153L60 171L53 173C47 159 42 143 44 130Z", "M53 176L61 174C65 182 63 192 58 194C54 192 52 184 53 176Z", "M15 224C20 226 26 226 30 223L30 230C25 229 20 229 15 231Z", "M16 300L26 300L31 309L14 309Z"];
-const FRONT = [...REST.map(d => ["", d]), ["", "M1 40L7 38L8 46L22 54L1 57Z"], ["", "M1 96C10 100 21 98 30 93C29 110 26 125 28 140L14 158L1 162Z"],
-  ["yelka", DELT], ["kokrak", "M1 60L22 58C29 66 33 76 34 85C28 95 10 97 1 92Z"], ["biceps", ARM],
-  ["oyoq", "M29 144C37 160 38 185 32 213C27 221 18 221 14 213C8 195 3 180 2 166L15 161Z"], ["oyoq", CALF]];
-const BACK = [...REST.map(d => ["", d]), ["", "M1 143L14 137L25 127C26 133 27 139 28 144L1 150Z"],
-  ["yelka", DELT], ["orqa", "M1 38L7 38L8 46L22 54C21 68 14 84 1 98Z"], ["orqa", "M25 67C30 73 34 80 35 89C33 108 25 123 14 133L1 139L1 102C14 90 22 79 25 67Z"], ["triceps", ARM],
-  ["oyoq", "M1 154L28 148C35 158 35 172 29 178C18 184 6 182 1 176Z"], ["oyoq", "M3 183C12 188 24 187 32 181C36 195 34 206 31 215C26 221 18 221 14 215C8 205 4 195 3 183Z"], ["oyoq", CALF]];
 const doneN = k => +isDone(k, 0) + +isDone(k, 1);
-function figure(list, x, label) {
-  const half = list.map(([k, d]) => `<path d="${d}"${k ? ` class="m${doneN(k) === 2 ? " off" : ""}" data-part="${k}" fill="var(--${k})"` : ` class="rest"`}/>`).join("");
-  return `<g transform="translate(${x} 0)"><ellipse class="rest" cx="0" cy="20" rx="12.5" ry="16"/><g>${half}</g><g transform="scale(-1 1)">${half}</g><text y="328" text-anchor="middle">${label}</text></g>`;
-}
+const exId = (k, n, i = S.picks[k][n]) => k + "ab"[n] + i;
+const figures = label => `<div class="stage duo"><canvas data-az="0" role="img" aria-label="${label}: old tomon"></canvas><canvas data-az="180" role="img" aria-label="${label}: orqa tomon"></canvas><p class="wait">3D model yuklanmoqda</p></div>`;
 function body() {
   const n = count(), last = S.history[0];
   return (incoming ? `<div class="notice"><b>Sherigingiz mashqlarini yubordi</b><br>Olsangiz, har bir mushakka sherigingiz tanlagan mashqlar chiqadi.${n ? " Bugungi belgilar o‘chadi." : ""}
     <div><button data-do="accept">Shularni olish</button><button data-do="reject">O‘zimniki qolsin</button></div></div>` : "") +
-  `<div class="intro"><h1>Qaysi mushakni ishlaymiz?</h1><p class="soft">${n ? `Bugun 12 mashqdan ${n} tasi bajarildi.` : "Tanadan yoki ro‘yxatdan tanlang, mashq va trenajorni tavsiya qilaman."}</p></div>
-  <svg class="body" viewBox="0 0 300 334" aria-hidden="true">${figure(FRONT, 78, "Old tomon")}${figure(BACK, 222, "Orqa tomon")}</svg>
-  <div class="parts">${KEYS.map(k => `<button data-part="${k}"><span class="disc" style="background:var(--${k})"></span><b>${PARTS[k].name}</b><span class="soft">${["", "1/2", "✓"][doneN(k)]}</span></button>`).join("")}</div>
+  `<h1>Qaysi mushakni ishlaymiz?</h1><p class="soft">${n ? `Bugun 12 mashqdan ${n} tasi bajarildi. Tugagan mushaklar yashil.` : g3state === "fail" ? "3D model bu qurilmada ochilmadi. Mushakni ro‘yxatdan tanlang." : "Tanadagi mushakni bosing, mashq va trenajorni tavsiya qilaman."}</p>
+  ${figures("Tana")}
+  <div class="parts">${KEYS.map(k => `<button data-part="${k}"><canvas data-group="${k}" aria-hidden="true"></canvas><b>${PARTS[k].name}</b><span class="${doneN(k) === 2 ? "ok" : "soft"}">${["2 xil mashq", "1 tasi qoldi", "Bajarildi"][doneN(k)]}</span></button>`).join("")}</div>
   ${last ? `<p class="soft last">O‘tgan safargi tartib: ${last.order.map(k => PARTS[k].name.toLowerCase().replace(", ", " va ")).join(", ")}.</p>` : ""}
   <div class="sets"><span>Har mashqda setlar soni</span><div class="seg">${[2, 3, 4].map(n => `<button data-sets="${n}" aria-pressed="${S.sets === n}" aria-label="${n} set">${n}</button>`).join("")}</div></div>
   <button class="link" data-do="share">Mashqlarni sheriklarga yuborish</button>
@@ -101,22 +130,30 @@ function tip(k) {
   if (k === "biceps" && open("orqa")) return "Orqa hali qilinmagan. Qo‘l oldi oldin charchasa, tortish mashqlarida vazn kamayadi.";
   return "";
 }
+const names = l => l.map(m => MUSCLE_NAMES[m]).join(", ");
 function part() {
   const k = S.cur, t = tip(k);
-  const other = n => `<h3>${n + 1}-mashq o‘rniga</h3>` + PARTS[k][n ? "b" : "a"].map((e, i) => i === S.picks[k][n] ? "" : `<button class="opt" data-pick="${n}${i}">${e[0]}<span>${e[1]}</span></button>`).join("");
-  return `<div class="hero" style="background:var(--${k});color:${INK[k]}"><h1>${PARTS[k].name}</h1></div>${t ? `<p class="tip">${t}</p>` : ""}` +
-  [0, 1].map(n => { const e = ex(k, n); return `<section class="ex"><h2>${n + 1}. ${e[0]}</h2><p class="dose">Jihoz: ${e[1].toLowerCase()}. ${S.sets} set, ${n ? "10–15" : "8–12"} marta</p><p class="soft">${e[2]}</p>
-    <div class="act"><button class="done" data-done="${n}" aria-pressed="${isDone(k, n)}">${isDone(k, n) ? "Bajarildi ✓" : "Bajardim"}</button><button class="link" data-video="${n}">Videosi</button></div></section>`; }).join("") +
-  `<section class="others"><h2>Joy band bo‘lsa</h2><p class="soft">Boshqasini bossangiz, tavsiya o‘rniga o‘sha turadi.</p>${other(0)}${other(1)}</section>
+  const card = n => { const e = ex(k, n), id = exId(k, n), m = G3 ? G3.musclesOf(id) : null, v = V3(id);
+    return `<section class="ex"><div class="stage"><canvas data-live="${id}" role="img" aria-label="${e[0]}: harakat animatsiyasi"></canvas><p class="wait">3D model yuklanmoqda</p>
+      <div class="ctl"><div class="seg"><button data-cam="${id}:15">Oldi</button><button data-cam="${id}:90">Yoni</button><button data-cam="${id}:165">Orqasi</button></div><button class="play" data-play="${id}" aria-label="${v.play ? "To‘xtatish" : "Davom ettirish"}">${v.play ? ICON.pause : ICON.play}</button></div></div>
+    <h2>${n + 1}. ${e[0]}</h2>
+    <p class="dose"><span>${e[1]}</span><span>${S.sets} set</span><span>${n ? "10–15" : "8–12"} marta</span></p>
+    ${m ? `<p class="mus"><i class="p"></i>Asosiy: ${names(m.p)}${m.s.length ? `<br><i class="s"></i>Yordamchi: ${names(m.s)}` : ""}</p>` : ""}
+    <ol class="steps">${e[2].map(x => `<li>${x}</li>`).join("")}</ol>
+    <div class="act"><button class="done" data-done="${n}" aria-pressed="${isDone(k, n)}">${isDone(k, n) ? "Bajarildi ✓" : "Bajardim"}</button><button class="link" data-video="${n}">Jonli videosi</button></div></section>`; };
+  const other = n => `<h3>${n + 1}-mashq o‘rniga</h3><div class="alts">` + PARTS[k][n ? "b" : "a"].map((e, i) => i === S.picks[k][n] ? "" : `<button data-pick="${n}${i}"><canvas data-ex="${exId(k, n, i)}" aria-hidden="true"></canvas><b>${e[0]}</b><span class="soft">${e[1]}</span></button>`).join("") + `</div>`;
+  return `<h1 class="top">${PARTS[k].name}</h1>${t ? `<p class="tip">${t}</p>` : ""}${card(0)}${card(1)}
+  <section class="others"><h2>Joy band bo‘lsa</h2><p class="soft">Boshqasini bossangiz, tavsiya o‘rniga o‘sha turadi.</p>${other(0)}${other(1)}</section>
   <div class="foot"><div><button class="main" data-do="back">Boshqa mushakni tanlash</button></div></div>`;
 }
+const ICON = { pause: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4v12M14 4v12"/></svg>`, play: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg>` };
 function finish() {
-  const h = S.history[0], n = h.done.length;
-  return `<div class="intro"><h1>${n === 12 ? "Shtanga to‘liq yuklandi" : `12 mashqdan ${n} tasi bajarildi`}</h1><p class="soft">Keyingi safar har bir mushakka bugun qilinmagan mashqlar tavsiya qilinadi.</p></div>
+  const n = S.history[0].done.length;
+  return `<h1>${n === 12 ? "Butun tana ishlandi" : `12 mashqdan ${n} tasi bajarildi`}</h1><p class="soft">Yashil mushaklarda ikkala mashq ham tugadi. Keyingi safar bugun qilinmagan mashqlar tavsiya qilinadi.</p>${figures("Natija")}
   <div class="foot"><div><button class="main" data-do="new">Yangi mashg‘ulot</button></div></div>`;
 }
 function render(top) {
-  app.innerHTML = { body, part, finish }[S.view](); drawBar();
+  app.innerHTML = { body, part, finish }[S.view](); mount();
   if (inTg) S.view === "part" ? tg.BackButton.show() : tg.BackButton.hide();
   if (top) scrollTo(0, 0);
 }
@@ -143,10 +180,20 @@ function openPart(k) {
   if (!doneN(k)) { const begun = S.order.filter(x => x !== k && doneN(x)); S.order = [...begun, k, ...S.order.filter(x => x !== k && !begun.includes(x))]; }
   S.cur = k; S.view = "part"; buzz(); commit(true);
 }
+// Barmoq mushak chetiga tushsa, atrofdagi nuqtalar ham tekshiriladi.
+function tapBody(c, e) {
+  const r = c.getBoundingClientRect(), hit = (dx, dy) => MUSCLE_PART[G3.pick(+c.dataset.az, ((e.clientX + dx - r.left) / r.width) * 2 - 1, 1 - ((e.clientY + dy - r.top) / r.height) * 2, r.width / r.height)];
+  let k; for (const [x, y] of [[0, 0], [0, -9], [0, 9], [-9, 0], [9, 0]]) if (k = hit(x, y)) break;
+  if (k) openPart(k);
+}
 document.addEventListener("click", e => {
-  const b = e.target.closest("button, [data-part]"); if (!b) return; const d = b.dataset;
+  const map = e.target.closest("canvas[data-az]");
+  if (map && G3 && S.view === "body") return tapBody(map, e);
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (d.do) DO[d.do]();
   else if (d.part) openPart(d.part);
+  else if (d.cam) { const [id, az] = d.cam.split(":"); V3(id).az = +az; const c = $(`canvas[data-live="${id}"]`); if (G3) paint(c); }
+  else if (d.play) { const v = V3(d.play); v.play = !v.play; b.innerHTML = v.play ? ICON.pause : ICON.play; b.setAttribute("aria-label", v.play ? "To‘xtatish" : "Davom ettirish"); kick(); }
   else if (d.sets) { S.sets = +d.sets; commit(); }
   else if (d.done) { S.done[S.cur + d.done] = !isDone(S.cur, d.done); buzz(); commit(); $(`[data-done="${d.done}"]`).focus({ preventScroll: true }); }
   else if (d.pick) { const [n, i] = d.pick; S.picks[S.cur][n] = +i; S.done[S.cur + n] = false; commit(true); toast("Almashtirildi: " + ex(S.cur, +n)[0]); }
@@ -157,7 +204,7 @@ document.addEventListener("click", e => {
 function theme() {
   const dark = inTg ? tg.colorScheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  if (inTg && tg.isVersionAtLeast("6.1")) { const c = dark ? "#1d2a32" : "#dfe5e8"; tg.setBackgroundColor(c); if (tg.isVersionAtLeast("6.9")) tg.setHeaderColor(c); }
+  if (inTg && tg.isVersionAtLeast("6.1")) { const c = dark ? "#161d21" : "#ffffff"; tg.setBackgroundColor(c); if (tg.isVersionAtLeast("6.9")) tg.setHeaderColor(c); }
 }
 (async () => {
   theme(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
@@ -168,5 +215,6 @@ function theme() {
   if (S.view === "finish" && !S.history.length) S.view = "body";
   const got = decode(inTg && tg.initDataUnsafe.start_param || new URLSearchParams(location.search).get("p"));
   if (got && got.code !== S.seen && got.code !== encode()) { incoming = got; S.view = "body"; }
-  render();
+  render(); boot3d();
 })();
+addEventListener("resize", () => { clearTimeout(boot3d.t); boot3d.t = setTimeout(mount, 200); });
