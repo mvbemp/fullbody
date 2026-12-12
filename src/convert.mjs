@@ -5,8 +5,9 @@ for(const l of rd("base.obj").split("\n")){const p=l.trim().split(/\s+/);
  if(p[0]=="v")V.push([+p[1],+p[2],+p[3]]);else if(p[0]=="vt")VT.push([+p[1],+p[2]]);else if(p[0]=="g")g=p[1];else if(p[0]=="f")faces.push([g,p.slice(1).map(x=>parseInt(x)-1),p.slice(1).map(x=>+x.split("/")[1]-1)]);}
 for(const [f,w] of [["caucasian-male-young.target",1],["universal-male-young-maxmuscle-averageweight.target",.92],["universal-male-young-maxmuscle-minweight.target",.46],["male-young-maxmuscle-averageweight-idealproportions.target",.8]])
  for(const l of rd(f).split("\n")){if(!l||l[0]=="#")continue;const p=l.trim().split(/\s+/);const v=V[+p[0]];for(let i=0;i<3;i++)v[i]+=w*+p[i+1];}
+const V0=V.map(v=>[...v]);{const d=JSON.parse(fs.readFileSync("../cgd.json","utf8"));for(const k in d)for(let i=0;i<3;i++)V[+k][i]+=d[k][i];}
 const sk=JSON.parse(rd("default.mhskel")),W=JSON.parse(rd("default_weights.mhw")).weights;
-const J=n=>{const a=sk.joints[n],m=[0,0,0];for(const i of a)for(let k=0;k<3;k++)m[k]+=V[i][k]/a.length;return m};
+const J=n=>{const a=sk.joints[n],m=[0,0,0];for(const i of a)for(let k=0;k<3;k++)m[k]+=V0[i][k]/a.length;return m};
 const head=b=>J(sk.bones[b].head),tail=b=>J(sk.bones[b].tail);
 const sub=(a,b)=>a.map((x,i)=>x-b[i]),add=(a,b)=>a.map((x,i)=>x+b[i]),mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),
  cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/Math.hypot(...a));
@@ -98,7 +99,7 @@ const Q=32767/1.2,n=P.length,parts=[],i16=a=>parts.push(Buffer.from(Int16Array.f
 i16(P.flatMap(p=>{const t=tr(p);t[1]-=1;return t.map(x=>Math.round(x*Q));}));const TL={2:[0,0,.5],3:[0,.5,.25],4:[.5,0,.5],5:[.25,.5,.25],6:[.5,.5,.25]},uv=UVO.map(([u,v],i)=>{const t=TL[M[i]];u=Math.min(.998,Math.max(.002,u));v=1-Math.min(.998,Math.max(.002,v));return t?[t[0]+u*t[2],t[1]+v*t[2]]:[u,v];});u16(uv.flatMap(u=>u.map(x=>Math.round(Math.min(1,Math.max(0,x))*65535))));u16(WE);if(n%2)u16([0]);u16(I);if(I.length%2)u16([0]);
 parts.push(Buffer.from(SI.flat()),Buffer.from(SW.flat()));const buf=Buffer.concat(parts);
 const hv=[];P.forEach((p,i)=>{if(VO.has(OR[i]))hv.push(i);});const hb=Buffer.alloc(hv.length*8);hv.forEach((i,k)=>{hb.writeUInt16LE(i,k*8);const t=tr(VO.get(OR[i]));t[1]-=1;t.forEach((x,j)=>hb.writeInt16LE(Math.round(x*Q),k*8+2+j*2));});
-fs.writeFileSync("body.bin",Buffer.concat([buf,hb]));
+{const{aylantir}=await import("./kalit.mjs"),z=(await import("zlib")).deflateSync(Buffer.concat([buf,hb]),{level:9});fs.writeFileSync("body.bin",aylantir(new Uint8Array(z)));}
 const r4=a=>a.map(x=>+x.toFixed(4)),jo={};for(const k in jp)jo[k]=r4(tr(jp[k]));
 const gr={};for(const s of "LR")gr[s]={c:r4(tr(grip[s].c)),axis:r4(grip[s].axis),palm:r4(grip[s].palm),dir:r4(grip[s].dir)};
 fs.writeFileSync("rig.js","export const RIG="+JSON.stringify({n,gr:GR,ni:I.length,nh:hv.length,q:+(1/Q).toPrecision(8),bones,j:jo,grip:gr})+";\n");

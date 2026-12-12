@@ -1,4 +1,4 @@
-import sys,pickle,re;sys.path.insert(0,'tools')
+import sys,pickle,re,os;OUT=os.environ.get('OUT','build/tex/');sys.path.insert(0,'tools')
 import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
@@ -11,7 +11,7 @@ def img(v):a=np.zeros((R,R)+v.shape[1:],np.float32);a[M]=v;return a[fi[0],fi[1]]
 out=np.zeros((R*2,R*3,3),np.uint8)
 for m in range(1,17):
     k=m-1;t=k//3;a=np.clip(img(sdf[:,m])/.16*127+128,0,255);out[(t//3)*R:(t//3+1)*R,(t%3)*R:(t%3+1)*R,k%3]=a
-Image.fromarray(out).save('build/tex/mask.webp',lossless=True,quality=90,method=6)
+Image.fromarray(out).save(OUT+'mask.webp',lossless=True,quality=90,method=6)
 # 2) tolalar va boshlar orasidagi ariqcha
 T3=cKDTree(qn);dd,nn=T3.query(qn,k=40);gw=np.exp(-(dd/.06)**2);uh=np.unique(head);hid=np.searchsorted(uh,head)
 for it in range(3):
@@ -49,10 +49,13 @@ Rd=1024
 def up(v):return np.asarray(Image.fromarray(img(v).astype(np.float32)).resize((Rd,Rd),Image.BICUBIC))
 # fazani kattalashtirganda uzilishlar xira bo'lib qoladi, shuning uchun shovqinni kattalashtirilgan fazadan olamiz
 P=up(ph);A=up(p[:,1]);f=n1(P/.048+500)*.55+n1(P/.021+900)*.45;f=f*(.8+.2*n1(A/.5+50));f=np.clip((f-.5)*1.9+.5,0,1);g=np.clip(nd.gaussian_filter(up(groove),1.6)*1.15,0,1)
-Image.fromarray(np.stack([f*255,g*255,np.zeros_like(f)],-1).astype(np.uint8)).save('build/tex/fibre.webp',quality=72,method=6)
+Image.fromarray(np.stack([f*255,g*255,np.zeros_like(f)],-1).astype(np.uint8)).save(OUT+'fibre.webp',quality=72,method=6)
 # 3) teri va relyef
 D='dl/mhs/x/skins/young_caucasian_male/young_lightskinned_male_diffuse.png'
-Image.open(D).convert('RGB').resize((1536,1536),Image.LANCZOS).save('build/tex/skin.webp',quality=82,method=6)
+Image.open(D).convert('RGB').resize((1536,1536),Image.LANCZOS).save(OUT+'skin.webp',quality=82,method=6)
 n=np.asarray(Image.open('dl/sk/x/skins/mindfront_aksel_skin/Aksel_Skin_NRM.png').convert('RGB').resize((1280,1280),Image.LANCZOS)).astype(np.float32)
 hw=nd.gaussian_filter(img(np.clip(L['head_w']*1.6-.25,0,1)),4);hw=np.asarray(Image.fromarray(hw.astype(np.float32)).resize((1280,1280),Image.BICUBIC))[...,None];n=n*(1-hw)+np.array([128,128,255.])*hw
-Image.fromarray(n.clip(0,255).astype(np.uint8)).save('build/tex/normal.webp',quality=86,method=6)
+if os.environ.get('CG'):
+    # Aksel xaritasidan faqat teri mayda donadorligi, mushak relyefi esa yangi gavdadan
+    lo=nd.gaussian_filter(n,(9,9,0))-np.array([128,128,255.]);n=n-lo*.4;rel=np.load('cgn.npy');n[...,:2]+=rel*127/1.55*1.5
+Image.fromarray(n.clip(0,255).astype(np.uint8)).save(OUT+'normal.webp',quality=86,method=6)

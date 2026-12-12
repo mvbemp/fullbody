@@ -193,7 +193,7 @@ if (X[start]) V = { v: "ex", id: start }; else if (M[start]) V = { v: "muscle", 
 history.replaceState(V, "");
 render();
 (async () => {
-  try { const m = await import("./body3d.js?v=7"); await m.ready("body.bin?v=7"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
+  try { const m = await import("./body3d.js?v=8"); await m.ready("body.bin?v=8"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
   render(scrollY);
 })();
 let rz, rw = innerWidth; addEventListener("resize", () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rz); rz = setTimeout(mount, 200); });

@@ -1,6 +1,8 @@
 import {OrthographicCamera,Texture,LinearFilter,LinearMipmapLinearFilter,Scene,PerspectiveCamera,WebGLRenderer,BufferGeometry,BufferAttribute,SkinnedMesh,Skeleton,Bone,Vector3,Quaternion,Matrix4,MeshStandardMaterial,MeshDepthMaterial,RGBADepthPacking,Vector4,HemisphereLight,DirectionalLight,Mesh,Group,CylinderGeometry,BoxGeometry,SphereGeometry,TorusGeometry,CircleGeometry,ShadowMaterial,PCFShadowMap,Color,Box3,Raycaster,Vector2,SRGBColorSpace,ACESFilmicToneMapping,DoubleSide,PMREMGenerator} from "three";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {RIG} from "./rig.js";
+import {unzlibSync} from "three/addons/libs/fflate.module.js";
+import {aylantir} from "./kalit.mjs";
 import {EX as EX1} from "./exercises.js";
 import {EX2} from "./exercises2.js";
 const EX={...EX1,...EX2};
@@ -266,7 +268,7 @@ export function drawBody(cv,levels,az,o={}){show(null);hands(1);setMuscles(level
 export function pick(az,nx,ny,asp){hands(1);body.pose(STAND);frame(BP,az,4,asp,.95);body.mesh.skeleton.update();body.mesh.computeBoundingSphere();body.mesh.computeBoundingBox();const r=new Raycaster();r.setFromCamera(new Vector2(nx,ny),cam);const h=r.intersectObject(body.mesh)[0];if(!h)return null;const f=[h.face.a,h.face.b,h.face.c];if(mats[f[0]]>1)return null;let b=0,q=0;for(let m=1;m<17;m++){const v=f.reduce((s,i)=>s+vs[i*17+m],0)/3;if(v>b){b=v;q=m;}}return q?Object.keys(MUS)[q-1]:null;}
 export const musclesOf=id=>({p:EX[id].p,s:EX[id].s});
 const pic=u=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(Error("rasm "+u));i.src=u;});
-export async function ready(url){const dir=url.replace(/[^/]*$/,""),v=(url.match(/\?.*$/)||[""])[0],get=async()=>{const b=await fetch(url);if(!b.ok)throw Error("model "+b.status);return b.arrayBuffer();};
+export async function ready(url){const dir=url.replace(/[^/]*$/,""),v=(url.match(/\?.*$/)||[""])[0],get=async()=>{const b=await fetch(url);if(!b.ok)throw Error("model "+b.status);return unzlibSync(aylantir(new Uint8Array(await b.arrayBuffer()))).buffer;};
  const [buf,...im]=await Promise.all([get(),...["mask","fibre","skin","normal","parts"].map(n=>pic(dir+"tex/"+n+".webp"+v))]);
  ["mask","fibre","skin","normal","parts"].forEach((n,i)=>{const t=tex[n]=new Texture(im[i]);t.flipY=false;t.anisotropy=n=="mask"?1:4;if(n=="mask"){t.generateMipmaps=false;t.minFilter=LinearFilter;}else t.minFilter=LinearMipmapLinearFilter;t.magFilter=LinearFilter;if(n=="skin"||n=="parts")t.colorSpace=SRGBColorSpace;t.needsUpdate=true;});
  U.uMask.value=tex.mask;U.uFib.value=tex.fibre;build(buf,im[0]);init();}
