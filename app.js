@@ -1,203 +1,161 @@
-const KEYS = Object.keys(PARTS), $ = s => document.querySelector(s), app = $("#app");
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], app = $("#app");
 const tg = window.Telegram?.WebApp, inTg = !!tg?.initData;
-const STORE = "fullbody1";
-let S = { order: ["oyoq", "orqa", "kokrak", "yelka", "biceps", "triceps"], picks: {}, sets: 3, done: {}, view: "body", cur: null, history: [], seen: "" };
-let incoming = null;
+const X = Object.fromEntries(LIB.map(([id, name, gear, level, kind, steps, en]) => [id, { id, name, gear, level, kind, steps, en }]));
+const M = Object.fromEntries(MUSCLES.map(([id, title, word, az, pts]) => [id, { id, title, word, az, pts }]));
+let V = { v: "home" }, gear = null, skip = {};
+try { gear = localStorage.getItem("gear"); } catch {}
+if (!GEAR[gear]) gear = null;
 
-/* ---------- saqlash: Telegramda bulut, brauzerda localStorage ---------- */
-const cloud = inTg && tg.isVersionAtLeast("6.9") ? tg.CloudStorage : null;
-function save() {
-  const v = JSON.stringify(S);
-  try { localStorage.setItem(STORE, v); } catch {}
-  cloud?.setItem(STORE, v, () => {});
-}
-function load() {
-  const local = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
-  if (!cloud) return Promise.resolve(local());
-  return new Promise(ok => {
-    const t = setTimeout(() => ok(local()), 2500);
-    cloud.getItem(STORE, (e, v) => { clearTimeout(t); ok(e || !v ? local() : v); });
-  });
-}
-
-/* ---------- tavsiya: eng uzoq vaqt qilinmagan mashq ---------- */
-function recommend() {
-  const picks = {};
-  for (const k of KEYS) picks[k] = ["a", "b"].map(slot => {
-    const age = i => { const n = S.history.findIndex(h => h.done.includes(k + slot + i)); return n < 0 ? 99 : n; };
-    return PARTS[k][slot].map((_, i) => i).sort((x, y) => age(y) - age(x) || x - y)[0];
-  });
-  return picks;
-}
-const ex = (k, n) => PARTS[k][n ? "b" : "a"][S.picks[k][n]];
-const isDone = (k, n) => !!S.done[k + n];
-const count = () => Object.values(S.done).filter(Boolean).length;
-const validPicks = p => p && KEYS.every(k => Array.isArray(p[k]) && PARTS[k].a[p[k][0]] && PARTS[k].b[p[k][1]]);
-const validOrder = o => Array.isArray(o) && o.length === KEYS.length && KEYS.every(k => o.includes(k));
-
-/* ---------- ulashish: har mushak uchun 3 raqam ---------- */
-const encode = () => S.order.map(k => KEYS.indexOf(k) + S.picks[k].join("")).join("");
-function decode(c) {
-  if (!/^\d{18}$/.test(c || "")) return null;
-  const order = [], picks = {};
-  for (const [g, a, b] of c.match(/.{3}/g)) { order.push(KEYS[g]); picks[KEYS[g]] = [+a, +b]; }
-  return validOrder(order) && validPicks(picks) ? { order, picks, code: c } : null;
-}
-async function share() {
-  const text = "Bugungi mashqlar:\n" + S.order.map(k => `${PARTS[k].name}: ${ex(k, 0)[0]}, ${ex(k, 1)[0]}`).join("\n");
-  const url = `${BOT_LINK}?startapp=${encode()}`;
-  if (inTg) return tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
-  try { await navigator.clipboard.writeText(text + "\n" + url); toast("Mashqlar nusxalandi. Guruhga joylang."); }
-  catch { toast("Nusxalab bo‘lmadi. Ilovani Telegramda oching."); }
-}
-
-/* ---------- 3D: model bitta, rasm har bir kartaning canvas'iga ko‘chiriladi ---------- */
-let G3 = null, g3state = "load"; // load | ok | fail
-const GROUP = { oyoq: ["quads", "hams", "glutes", "calves", "adductors"], kokrak: ["chest"], orqa: ["lats", "traps", "lowback"], yelka: ["fdelt", "sdelt", "rdelt"], biceps: ["biceps"], triceps: ["triceps"] };
-// Bo‘lim kartasidagi yaqin kadr: [burchak, kadrga sig‘adigan nuqtalar]
-const SHOT = { oyoq: [28, [[-.2, .42, 0], [.2, .88, 0]]], kokrak: [18, [[-.2, 1.18, 0], [.2, 1.42, 0]]], orqa: [158, [[-.2, 1.08, 0], [.2, 1.42, 0]]], yelka: [52, [[.05, 1.22, 0], [.3, 1.46, 0]]], biceps: [40, [[.18, 1.14, 0], [.42, 1.38, 0]]], triceps: [128, [[.18, 1.14, 0], [.42, 1.38, 0]]] };
+/* ---------- 3D: model bitta, rasm har bir canvas'ga ko‘chiriladi ---------- */
+let G3 = null, g3 = "load"; // load | ok | fail
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const stills = {}, view3 = {}; // view3[id] = {az, play, t}
-let live = [], raf = 0, lastT = 0;
-const dpr = () => Math.min(2, devicePixelRatio || 1);
-const fit = c => { const w = Math.round(c.clientWidth * dpr()), h = Math.round(c.clientHeight * dpr()); return { w, h }; };
-function still(c, key, paint) { // bir marta chiziladi, keyin xotiradan olinadi
-  const { w, h } = fit(c); if (!w) return; const k = key + w + "x" + h;
-  if (!stills[k]) { const o = document.createElement("canvas"); paint(o, { w, h }); stills[k] = o; }
-  c.width = w; c.height = h; c.getContext("2d").drawImage(stills[k], 0, 0);
+const stills = new Map(), view = {}; // view[id] = {az, play, t, slow}
+let live = [], raf = 0, last = 0, queue = [], qT = 0;
+const VW = id => view[id] ||= { az: null, play: !calm, t: 0, slow: false };
+const fit = c => { const d = Math.min(2, devicePixelRatio || 1); return { w: Math.round(c.clientWidth * d), h: Math.round(c.clientHeight * d) }; };
+function still(c, key, draw) { // bir marta chiziladi, keyin xotiradan olinadi
+  const s = fit(c); if (!s.w || !c.isConnected) return; const k = key + s.w + "x" + s.h;
+  if (!stills.has(k)) { const o = document.createElement("canvas"); draw(o, s); stills.set(k, o); if (stills.size > 90) stills.delete(stills.keys().next().value); }
+  c.width = s.w; c.height = s.h; c.getContext("2d").drawImage(stills.get(k), 0, 0);
 }
-const lazy = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => {
-  const c = e.target;
-  if (c.dataset.live) { c._on = e.isIntersecting; if (c._on) kick(); }
-  else if (e.isIntersecting) { lazy.unobserve(c); thumb(c); }
-}), { rootMargin: "120px" }) : null;
 function thumb(c) {
   const d = c.dataset;
-  if (d.ex) still(c, "e" + d.ex, (o, s) => G3.draw(o, d.ex, .62, { ...s }));
-  if (d.group) { const [az, pts] = SHOT[d.group], lv = Object.fromEntries(GROUP[d.group].map(m => [m, 1])); still(c, "g" + d.group, (o, s) => G3.drawBody(o, lv, az, { ...s, el: 8, pts: pts.map(p => G3.vec(p)) })); }
+  if (d.ex) still(c, "e" + d.ex, (o, s) => G3.draw(o, d.ex, .8, { ...s, t2: 0 }));
+  if (d.mus) { const m = M[d.mus]; still(c, "m" + m.id, (o, s) => G3.drawBody(o, { [m.id]: 1 }, m.az, { ...s, el: 6, pad: /delt|ceps|fore/.test(m.id) ? .62 : .8, pts: m.pts.map(G3.vec) })); }
+  if (d.az) { const lv = d.lv ? JSON.parse(d.lv) : {}; still(c, "b" + d.az + d.lv, (o, s) => G3.drawBody(o, lv, +d.az, s)); }
 }
-const doneLevels = () => { const lv = {}; KEYS.forEach(k => doneN(k) === 2 && GROUP[k].forEach(m => lv[m] = -1)); return lv; };
+// Rasmlar ekranga kirganda, kadr boshiga bittadan chiziladi: aylantirish qotmaydi.
+function drain() { qT = 0; const c = queue.shift(); if (c) thumb(c); if (queue.length) qT = requestAnimationFrame(drain); }
+const lazy = new IntersectionObserver(es => { es.forEach(e => {
+  const c = e.target;
+  if (c.dataset.live) { c._on = e.intersectionRatio; return; }
+  if (e.isIntersecting) { lazy.unobserve(c); queue.push(c); }
+}); if (queue.length && !qT) qT = requestAnimationFrame(drain); kick(); }, { rootMargin: "160px 0px", threshold: [0, .25, .5, .75, 1] });
 function mount() {
-  live = []; lazy?.disconnect(); cancelAnimationFrame(raf); raf = 0;
-  document.body.dataset.g3 = g3state; if (g3state !== "ok") return;
-  const lv = doneLevels();
-  document.querySelectorAll("canvas[data-az]").forEach(c => still(c, "b" + c.dataset.az + JSON.stringify(lv), (o, s) => G3.drawBody(o, lv, +c.dataset.az, s)));
-  document.querySelectorAll("canvas[data-live]").forEach(c => { c._on = true; live.push(c); spin(c); paint(c); lazy?.observe(c); });
-  document.querySelectorAll("canvas[data-ex],canvas[data-group]").forEach(c => lazy ? lazy.observe(c) : thumb(c));
-  kick();
+  live = []; queue = []; lazy.disconnect(); cancelAnimationFrame(raf); raf = 0;
+  document.body.dataset.g3 = g3; if (g3 !== "ok") return;
+  $$("canvas[data-az]").forEach(thumb);
+  $$("canvas[data-live]").forEach(c => { live.push(c); spin(c); paint(c); lazy.observe(c); });
+  $$("canvas[data-ex],canvas[data-mus]").forEach(c => lazy.observe(c));
 }
-const V3 = id => view3[id] ||= { az: null, play: !calm, t: 0 };
-function paint(c) { const id = c.dataset.live, v = V3(id), s = fit(c); if (!s.w) return; G3.draw(c, id, G3.phase(v.t), { ...s, az: v.az ?? undefined, t2: G3.phase(v.t + 1.7) }); }
-function kick() { if (!raf && !document.hidden && live.some(c => c._on && V3(c.dataset.live).play)) { lastT = 0; raf = requestAnimationFrame(loop); } }
+const CUE = { out: "Kuch bering, nafas chiqaring", top: "Bir soniya ushlang", in: "Sekin qaytaring, nafas oling", hold: "Bir tekis nafas oling", alt: "Bir maromda davom eting" };
+function paint(c) {
+  const id = c.dataset.live, v = VW(id), s = fit(c); if (!s.w) return;
+  const a = G3.phase(id, v.t), b = G3.phase(id, v.t + a.T / 2);
+  G3.draw(c, id, a.t, { ...s, az: v.az ?? undefined, t2: b.t, sec: v.t });
+  const cue = c.parentNode.querySelector(".cue"); if (cue && cue._k !== a.k) { cue._k = a.k; cue.textContent = CUE[a.k]; }
+}
+// Bir vaqtda faqat ekran o‘rtasiga eng yaqin animatsiya yuradi.
+function current() {
+  let best = null, bd = 1e9; const mid = innerHeight / 2;
+  for (const c of live) if (c._on > 0 && VW(c.dataset.live).play) { const r = c.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - mid); if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+function kick() { if (!raf && !document.hidden && g3 === "ok" && current()) { last = 0; raf = requestAnimationFrame(loop); } }
 function loop(now) {
-  raf = 0; const dt = lastT ? (now - lastT) / 1000 : 0;
-  if (!lastT || dt > .03) { lastT = now; live.forEach(c => { const v = V3(c.dataset.live); if (c._on && v.play) { v.t += Math.min(dt, .1); paint(c); } }); }
-  if (!document.hidden && live.some(c => c._on && V3(c.dataset.live).play)) raf = requestAnimationFrame(loop);
+  raf = 0; const c = current(); if (!c || document.hidden) return;
+  const dt = last ? (now - last) / 1000 : 0;
+  if (!last || dt > .03) { last = now; const v = VW(c.dataset.live); v.t += Math.min(dt, .1) * (v.slow ? .4 : 1); paint(c); }
+  raf = requestAnimationFrame(loop);
 }
 document.addEventListener("visibilitychange", kick);
 function spin(c) { // barmoq bilan yonga surib, modelni aylantirish
-  const id = c.dataset.live, v = V3(id);
-  c.onpointerdown = e => { const x0 = e.clientX, a0 = v.az ?? G3.EX[id].az ?? 35; c.setPointerCapture(e.pointerId);
-    c.onpointermove = m => { v.az = a0 - (m.clientX - x0) * .7; if (!v.play) paint(c); };
+  const id = c.dataset.live, v = VW(id);
+  c.onpointerdown = e => { const x0 = e.clientX, a0 = v.az ?? G3.EX[id].az ?? 35; c.setPointerCapture(e.pointerId); c._drag = false;
+    c.onpointermove = m => { if (Math.abs(m.clientX - x0) > 6) c._drag = true; v.az = a0 - (m.clientX - x0) * .7; paint(c); };
     c.onpointerup = c.onpointercancel = () => c.onpointermove = null; };
 }
-async function boot3d() {
-  try { const m = await import("./body3d.js?v=3"); await m.ready("body.bin?v=3"); G3 = m; g3state = "ok"; }
-  catch (e) { console.warn(e); g3state = "fail"; }
-  render();
-}
 
-/* ---------- ko‘rinish ---------- */
-const doneN = k => +isDone(k, 0) + +isDone(k, 1);
-const exId = (k, n, i = S.picks[k][n]) => k + "ab"[n] + i;
-const figures = label => `<div class="stage duo"><canvas data-az="0" role="img" aria-label="${label}: old tomon"></canvas><canvas data-az="180" role="img" aria-label="${label}: orqa tomon"></canvas><p class="wait">3D model yuklanmoqda</p></div>`;
-function body() {
-  const n = count(), last = S.history[0];
-  return (incoming ? `<div class="notice"><b>Sherigingiz mashqlarini yubordi</b><br>Olsangiz, har bir mushakka sherigingiz tanlagan mashqlar chiqadi.${n ? " Bugungi belgilar o‘chadi." : ""}
-    <div><button data-do="accept">Shularni olish</button><button data-do="reject">O‘zimniki qolsin</button></div></div>` : "") +
-  `<h1>Qaysi mushakni ishlaymiz?</h1><p class="soft">${n ? `Bugun 12 mashqdan ${n} tasi bajarildi. Tugagan mushaklar yashil.` : g3state === "fail" ? "3D model bu qurilmada ochilmadi. Mushakni ro‘yxatdan tanlang." : "Tanadagi mushakni bosing, mashq va trenajorni tavsiya qilaman."}</p>
-  ${figures("Tana")}
-  <div class="parts">${KEYS.map(k => `<button data-part="${k}"><canvas data-group="${k}" aria-hidden="true"></canvas><b>${PARTS[k].name}</b><span class="${doneN(k) === 2 ? "ok" : "soft"}">${["2 xil mashq", "1 tasi qoldi", "Bajarildi"][doneN(k)]}</span></button>`).join("")}</div>
-  ${last ? `<p class="soft last">O‘tgan safargi tartib: ${last.order.map(k => PARTS[k].name.toLowerCase().replace(", ", " va ")).join(", ")}.</p>` : ""}
-  <div class="sets"><span>Har mashqda setlar soni</span><div class="seg">${[2, 3, 4].map(n => `<button data-sets="${n}" aria-pressed="${S.sets === n}" aria-label="${n} set">${n}</button>`).join("")}</div></div>
-  <button class="link" data-do="share">Mashqlarni sheriklarga yuborish</button>
-  ${n ? `<div class="foot"><div><button class="main" data-do="end">Mashg‘ulotni yakunlash (${n}/12)</button></div></div>` : ""}`;
+/* ---------- tavsiya ---------- */
+const uses = (id, m) => MAP[id].p.includes(m);
+const inGear = e => !gear || GEAR[gear].includes(e.gear);
+const listFor = m => LIB.map(r => X[r[0]]).filter(e => uses(e.id, m));
+// Har bir mushak uchun ikki xil mashq: avval asosiy, keyin qo‘shimcha; har bosishda keyingi juftlik.
+function advise(m) {
+  const l = listFor(m).filter(inGear), rank = e => MAP[e.id].p[0] === m ? 0 : 1, n = skip[m] || 0;
+  const sort = k => l.filter(e => e.kind === k).sort((a, b) => rank(a) - rank(b) || a.level - b.level);
+  const c = sort("c"), i = sort("i"), all = [...c, ...i];
+  if (all.length < 3) return all;
+  if (!c.length || !i.length) return [all[n * 2 % all.length], all[(n * 2 + 1) % all.length]];
+  return [c[n % c.length], i[n % i.length]];
 }
-function tip(k) {
-  const open = p => doneN(p) === 0;
-  if (doneN(k)) return "";
-  if (k === "triceps" && (open("kokrak") || open("yelka"))) return `${open("kokrak") ? "Ko‘krak" : "Yelka"} hali qilinmagan. Qo‘l orqasi oldin charchasa, pressda vazn kamayadi.`;
-  if (k === "biceps" && open("orqa")) return "Orqa hali qilinmagan. Qo‘l oldi oldin charchasa, tortish mashqlarida vazn kamayadi.";
-  return "";
-}
-const names = l => l.map(m => MUSCLE_NAMES[m]).join(", ");
-function part() {
-  const k = S.cur, t = tip(k);
-  const card = n => { const e = ex(k, n), id = exId(k, n), m = G3 ? G3.musclesOf(id) : null, v = V3(id);
-    return `<section class="ex"><div class="stage"><canvas data-live="${id}" role="img" aria-label="${e[0]}: harakat animatsiyasi"></canvas><p class="wait">3D model yuklanmoqda</p>
-      <div class="ctl"><div class="seg"><button data-cam="${id}:15">Oldi</button><button data-cam="${id}:90">Yoni</button><button data-cam="${id}:165">Orqasi</button></div><button class="play" data-play="${id}" aria-label="${v.play ? "To‘xtatish" : "Davom ettirish"}">${v.play ? ICON.pause : ICON.play}</button></div></div>
-    <h2>${n + 1}. ${e[0]}</h2>
-    <p class="dose"><span>${e[1]}</span><span>${S.sets} set</span><span>${n ? "10–15" : "8–12"} marta</span></p>
-    ${m ? `<p class="mus"><i class="p"></i>Asosiy: ${names(m.p)}${m.s.length ? `<br><i class="s"></i>Yordamchi: ${names(m.s)}` : ""}</p>` : ""}
-    <ol class="steps">${e[2].map(x => `<li>${x}</li>`).join("")}</ol>
-    <div class="act"><button class="done" data-done="${n}" aria-pressed="${isDone(k, n)}">${isDone(k, n) ? "Bajarildi ✓" : "Bajardim"}</button><button class="link" data-video="${n}">Jonli videosi</button></div></section>`; };
-  const other = n => `<h3>${n + 1}-mashq o‘rniga</h3><div class="alts">` + PARTS[k][n ? "b" : "a"].map((e, i) => i === S.picks[k][n] ? "" : `<button data-pick="${n}${i}"><canvas data-ex="${exId(k, n, i)}" aria-hidden="true"></canvas><b>${e[0]}</b><span class="soft">${e[1]}</span></button>`).join("") + `</div>`;
-  return `<h1 class="top">${PARTS[k].name}</h1>${t ? `<p class="tip">${t}</p>` : ""}${card(0)}${card(1)}
-  <section class="others"><h2>Joy band bo‘lsa</h2><p class="soft">Boshqasini bossangiz, tavsiya o‘rniga o‘sha turadi.</p>${other(0)}${other(1)}</section>
-  <div class="foot"><div><button class="main" data-do="back">Boshqa mushakni tanlash</button></div></div>`;
-}
+const dose = e => MAP[e.id].hold ? "3 marta, 20–40 soniyadan" : e.id === "tr_farm" ? "3–4 marta, 20–40 metrdan" : ["calves", "abs", "forearm"].includes(MAP[e.id].p[0]) ? "3 set, 12–20 marta" : e.kind === "c" ? "3–4 set, 8–12 marta" : "3 set, 10–15 marta";
+
+/* ---------- ekranlar ---------- */
 const ICON = { pause: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4v12M14 4v12"/></svg>`, play: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg>` };
-function finish() {
-  const n = S.history[0].done.length;
-  return `<h1>${n === 12 ? "Butun tana ishlandi" : `12 mashqdan ${n} tasi bajarildi`}</h1><p class="soft">Yashil mushaklarda ikkala mashq ham tugadi. Keyingi safar bugun qilinmagan mashqlar tavsiya qilinadi.</p>${figures("Natija")}
-  <div class="foot"><div><button class="main" data-do="new">Yangi mashg‘ulot</button></div></div>`;
+const words = l => l.map(m => M[m].word).join(", ");
+const wait = `<p class="wait">3D model yuklanmoqda</p>`;
+const duo = (label, lv = {}) => `<div class="stage duo">${[[0, "old"], [180, "orqa"]].map(([a, s]) => `<canvas data-az="${a}" data-lv='${JSON.stringify(lv)}' role="img" aria-label="${label}: ${s} tomon"></canvas>`).join("")}${wait}</div>`;
+const tile = e => `<button class="tile" data-open="${e.id}"><canvas data-ex="${e.id}" aria-hidden="true"></canvas><b>${e.name}</b><span class="soft">${e.gear}</span></button>`;
+const home = () => `<h1>Qaysi mushakni ishlaymiz?</h1><p class="soft">${g3 === "fail" ? "3D model bu qurilmada ochilmadi. Mushakni ro‘yxatdan tanlang." : `Tanadagi mushakni bosing. ${LIB.length} ta mashqdan moslarini ko‘rsataman.`}</p>
+  <div class="map">${duo("Tana")}</div>
+  <h2 class="gap">Barcha mushaklar</h2>
+  <div class="grid">${MUSCLES.map(([id, t]) => `<button class="tile" data-mus-open="${id}"><canvas data-mus="${id}" aria-hidden="true"></canvas><b>${t}</b><span class="soft">${listFor(id).length} ta mashq</span></button>`).join("")}</div>`;
+function muscle(m) {
+  const all = listFor(m), rec = advise(m), rest = all.filter(inGear).filter(e => !rec.includes(e));
+  const has = Object.keys(GEAR).filter(g => all.some(e => GEAR[g].includes(e.gear)));
+  return `<h1>${M[m].title}</h1>
+  <div class="chips" role="group" aria-label="Jihoz"><button data-gear="" aria-pressed="${!gear}">Hammasi</button>${[...new Set([...has, ...(gear ? [gear] : [])])].map(g => `<button data-gear="${g}" aria-pressed="${gear === g}">${g}</button>`).join("")}</div>
+  ${rec.length ? `<div class="row"><h2>Tavsiya qilaman</h2>${all.filter(inGear).length > 2 ? `<button class="link" data-do="next">Boshqa juftlik</button>` : ""}</div>
+  ${rec.map(e => `<button class="rec" data-open="${e.id}"><span class="stage"><canvas data-live="${e.id}" aria-hidden="true"></canvas>${wait}</span><b>${e.name}</b><span class="soft">${e.gear}. ${dose(e)}</span></button>`).join("")}`
+    : `<p class="empty">Bu jihoz bilan ${M[m].word} uchun mashq yo‘q. Yuqoridan boshqa jihozni tanlang.</p>`}
+  ${rest.length ? `<h2 class="gap">Yana ${rest.length} ta mashq</h2><div class="grid">${rest.map(tile).join("")}</div>` : ""}`;
 }
-function render(top) {
-  app.innerHTML = { body, part, finish }[S.view](); mount();
-  if (inTg) S.view === "part" ? tg.BackButton.show() : tg.BackButton.hide();
-  if (top) scrollTo(0, 0);
+function exercise(id) {
+  const e = X[id], m = MAP[id], v = VW(id), lv = {}; m.s.forEach(x => lv[x] = .5); m.p.forEach(x => lv[x] = 1);
+  const alt = listFor(m.p[0]).filter(x => x.id !== id).sort((a, b) => (a.kind !== e.kind) - (b.kind !== e.kind) || (a.gear === e.gear) - (b.gear === e.gear)).slice(0, 4);
+  return `<h1>${e.name}</h1><p class="facts"><span>${e.gear}</span><span>${LEVELS[e.level]}</span><span>${dose(e)}</span></p>
+  <div class="stage main"><canvas data-live="${id}" role="img" aria-label="${e.name}: harakat animatsiyasi"></canvas><p class="cue"></p>${wait}
+    <div class="ctl"><div class="seg"><button data-cam="15">Oldi</button><button data-cam="90">Yoni</button><button data-cam="165">Orqasi</button></div><div class="seg"><button data-do="slow" aria-pressed="${v.slow}">Sekin</button><button class="ico" data-do="play" aria-label="${v.play ? "To‘xtatish" : "Davom ettirish"}">${v.play ? ICON.pause : ICON.play}</button></div></div></div>
+  <h2 class="gap">Qanday bajariladi</h2><ol class="steps">${e.steps.slice(0, 2).map(x => `<li>${x}</li>`).join("")}</ol><p class="care"><b>E’tibor bering.</b> ${e.steps[2]}</p>
+  <div class="act"><button class="btn" data-do="share">Sherikka yuborish</button><button class="link" data-do="video">YouTube’da ko‘rish</button></div>
+  <h2 class="gap">Ishlaydigan mushaklar</h2><p class="mus"><i class="p"></i>Asosiy: ${words(m.p)}${m.s.length ? `<br><i class="s"></i>Yordamchi: ${words(m.s)}` : ""}</p>${duo("Ishlaydigan mushaklar", lv)}
+  ${alt.length ? `<h2 class="gap">Joy band bo‘lsa</h2><div class="grid">${alt.map(tile).join("")}</div>` : ""}`;
 }
-const commit = top => { save(); render(top); };
-let toastT; function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2600); }
-const buzz = t => inTg && tg.isVersionAtLeast("6.1") && (t === "ok" ? tg.HapticFeedback.notificationOccurred("success") : tg.HapticFeedback.impactOccurred("light"));
+function render(y = 0) {
+  app.innerHTML = V.v === "muscle" ? muscle(V.id) : V.v === "ex" ? exercise(V.id) : home();
+  mount(); scrollTo(0, y);
+  if (inTg) V.v === "home" ? tg.BackButton.hide() : tg.BackButton.show();
+  $("#back").hidden = inTg || V.v === "home";
+}
 
-/* ---------- amallar ---------- */
+/* ---------- yurish: har ekran tarixga yoziladi, «orqaga» o‘sha joyga qaytaradi ---------- */
+const buzz = () => inTg && tg.isVersionAtLeast("6.1") && tg.HapticFeedback.impactOccurred("light");
+function go(n) { history.replaceState({ ...V, y: scrollY }, ""); V = n; history.pushState({ ...V, deep: true }, ""); buzz(); render(); }
+const back = () => history.state?.deep ? history.back() : (V = { v: "home" }, history.replaceState(V, ""), render());
+addEventListener("popstate", e => { const s = e.state || { v: "home" }; V = { v: s.v || "home", id: s.id }; render(s.y || 0); });
+history.scrollRestoration = "manual";
+
+let toastT; function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("on"), 2600); }
 const DO = {
-  share,
-  accept() { S.picks = incoming.picks; S.done = {}; S.cur = null; DO.reject(); },
-  reject() { S.seen = incoming.code; incoming = null; commit(); },
-  back() { S.view = "body"; commit(true); },
-  end() {
-    const order = S.order.filter(doneN);
-    const done = order.flatMap(k => [0, 1].filter(n => isDone(k, n)).map(n => k + "ab"[n] + S.picks[k][n]));
-    S.history = [{ date: new Date().toISOString().slice(0, 10), order, done }, ...S.history].slice(0, 8);
-    S.view = "finish"; buzz("ok"); commit(true);
-  },
-  new() { S.done = {}; S.cur = null; S.picks = recommend(); S.view = "body"; commit(true); }
+  next() { skip[V.id] = (skip[V.id] || 0) + 1; buzz(); render(scrollY); },
+  play(b) { const v = VW(V.id); v.play = !v.play; b.innerHTML = v.play ? ICON.pause : ICON.play; b.setAttribute("aria-label", v.play ? "To‘xtatish" : "Davom ettirish"); kick(); },
+  slow(b) { const v = VW(V.id); v.slow = !v.slow; b.setAttribute("aria-pressed", v.slow); },
+  video() { const u = "https://www.youtube.com/results?search_query=" + encodeURIComponent(X[V.id].en + " proper form"); inTg ? tg.openLink(u) : open(u, "_blank", "noopener"); },
+  async share() {
+    const e = X[V.id], text = `${e.name} (${e.gear}). ${dose(e)}`, url = `${BOT_LINK}?startapp=${e.id}`;
+    if (inTg) return tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+    try { await navigator.clipboard.writeText(text + "\n" + url); toast("Havola nusxalandi. Sherigingizga yuboring."); } catch { toast("Nusxalab bo‘lmadi. Ilovani Telegramda oching."); }
+  }
 };
-// Tanlash tartibi = mashg‘ulot tartibi: yangi mushak boshlanganlardan keyin turadi.
-function openPart(k) {
-  if (!doneN(k)) { const begun = S.order.filter(x => x !== k && doneN(x)); S.order = [...begun, k, ...S.order.filter(x => x !== k && !begun.includes(x))]; }
-  S.cur = k; S.view = "part"; buzz(); commit(true);
-}
 // Barmoq mushak chetiga tushsa, atrofdagi nuqtalar ham tekshiriladi.
 function tapBody(c, e) {
-  const r = c.getBoundingClientRect(), hit = (dx, dy) => MUSCLE_PART[G3.pick(+c.dataset.az, ((e.clientX + dx - r.left) / r.width) * 2 - 1, 1 - ((e.clientY + dy - r.top) / r.height) * 2, r.width / r.height)];
-  let k; for (const [x, y] of [[0, 0], [0, -9], [0, 9], [-9, 0], [9, 0]]) if (k = hit(x, y)) break;
-  if (k) openPart(k);
+  const r = c.getBoundingClientRect();
+  for (const [x, y] of [[0, 0], [0, -8], [0, 8], [-8, 0], [8, 0], [0, -15], [0, 15]]) {
+    const k = G3.pick(+c.dataset.az, ((e.clientX + x - r.left) / r.width) * 2 - 1, 1 - ((e.clientY + y - r.top) / r.height) * 2, r.width / r.height);
+    if (k) return go({ v: "muscle", id: k });
+  }
 }
 document.addEventListener("click", e => {
-  const map = e.target.closest("canvas[data-az]");
-  if (map && G3 && S.view === "body") return tapBody(map, e);
+  const c = e.target.closest("canvas"); if (c?._drag) { c._drag = false; return; }
+  if (c?.dataset.az && G3 && V.v === "home") return tapBody(c, e);
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
-  if (d.do) DO[d.do]();
-  else if (d.part) openPart(d.part);
-  else if (d.cam) { const [id, az] = d.cam.split(":"); V3(id).az = +az; const c = $(`canvas[data-live="${id}"]`); if (G3) paint(c); }
-  else if (d.play) { const v = V3(d.play); v.play = !v.play; b.innerHTML = v.play ? ICON.pause : ICON.play; b.setAttribute("aria-label", v.play ? "To‘xtatish" : "Davom ettirish"); kick(); }
-  else if (d.sets) { S.sets = +d.sets; commit(); }
-  else if (d.done) { S.done[S.cur + d.done] = !isDone(S.cur, d.done); buzz(); commit(); $(`[data-done="${d.done}"]`).focus({ preventScroll: true }); }
-  else if (d.pick) { const [n, i] = d.pick; S.picks[S.cur][n] = +i; S.done[S.cur + n] = false; commit(true); toast("Almashtirildi: " + ex(S.cur, +n)[0]); }
-  else if (d.video) { const u = "https://www.youtube.com/results?search_query=" + encodeURIComponent(ex(S.cur, +d.video)[3] + " proper form"); inTg ? tg.openLink(u) : open(u, "_blank", "noopener"); }
+  if (b.id === "back") back();
+  else if (d.do) DO[d.do](b);
+  else if (d.musOpen) go({ v: "muscle", id: d.musOpen });
+  else if (d.open) go({ v: "ex", id: d.open });
+  else if (d.cam) { VW(V.id).az = +d.cam; if (G3) paint($("canvas[data-live]")); }
+  else if ("gear" in d) { gear = d.gear || null; try { gear ? localStorage.setItem("gear", gear) : localStorage.removeItem("gear"); } catch {} skip = {}; render(); }
 });
 
 /* ---------- boshlash ---------- */
@@ -206,15 +164,14 @@ function theme() {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   if (inTg && tg.isVersionAtLeast("6.1")) { const c = dark ? "#161d21" : "#ffffff"; tg.setBackgroundColor(c); if (tg.isVersionAtLeast("6.9")) tg.setHeaderColor(c); }
 }
+theme(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
+if (inTg) { tg.ready(); tg.expand(); if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes(); tg.onEvent("themeChanged", theme); tg.BackButton.onClick(back); }
+const start = (inTg && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("e");
+if (X[start]) V = { v: "ex", id: start }; else if (M[start]) V = { v: "muscle", id: start };
+history.replaceState(V, "");
+render();
 (async () => {
-  theme(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", theme);
-  if (inTg) { tg.ready(); tg.expand(); if (tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes(); tg.onEvent("themeChanged", theme); tg.BackButton.onClick(DO.back); }
-  try { const v = JSON.parse(await load()); if (v && validOrder(v.order) && Array.isArray(v.history)) S = { ...S, ...v }; } catch {}
-  if (!validPicks(S.picks)) S.picks = recommend();
-  if (S.view !== "finish" && !(S.view === "part" && KEYS.includes(S.cur))) S.view = "body";
-  if (S.view === "finish" && !S.history.length) S.view = "body";
-  const got = decode(inTg && tg.initDataUnsafe.start_param || new URLSearchParams(location.search).get("p"));
-  if (got && got.code !== S.seen && got.code !== encode()) { incoming = got; S.view = "body"; }
-  render(); boot3d();
+  try { const m = await import("./body3d.js?v=4"); await m.ready("body.bin?v=4"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
+  render(scrollY);
 })();
-addEventListener("resize", () => { clearTimeout(boot3d.t); boot3d.t = setTimeout(mount, 200); });
+let rz, rw = innerWidth; addEventListener("resize", () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rz); rz = setTimeout(mount, 200); });

@@ -3,7 +3,7 @@ const D="../mh/", rd=f=>fs.readFileSync(D+f,"utf8");
 const V=[],faces=[];let g="";
 for(const l of rd("base.obj").split("\n")){const p=l.trim().split(/\s+/);
  if(p[0]=="v")V.push([+p[1],+p[2],+p[3]]);else if(p[0]=="g")g=p[1];else if(p[0]=="f")faces.push([g,p.slice(1).map(x=>parseInt(x)-1)]);}
-for(const [f,w] of [["caucasian-male-young.target",1],["universal-male-young-maxmuscle-averageweight.target",.9],["male-young-maxmuscle-averageweight-idealproportions.target",.8]])
+for(const [f,w] of [["caucasian-male-young.target",1],["universal-male-young-maxmuscle-averageweight.target",.72],["universal-male-young-maxmuscle-minweight.target",.38],["male-young-maxmuscle-averageweight-idealproportions.target",.8]])
  for(const l of rd(f).split("\n")){if(!l||l[0]=="#")continue;const p=l.trim().split(/\s+/);const v=V[+p[0]];for(let i=0;i<3;i++)v[i]+=w*+p[i+1];}
 const sk=JSON.parse(rd("default.mhskel")),W=JSON.parse(rd("default_weights.mhw")).weights;
 const J=n=>{const a=sk.joints[n],m=[0,0,0];for(const i of a)for(let k=0;k<3;k++)m[k]+=V[i][k]/a.length;return m};
@@ -47,7 +47,7 @@ for(const s of ["L","R"]){bones.push(...["clav","shld","uarm","farm","twist","ha
  Object.assign(jp,{["clav"+s]:head("clavicle."+s),["shld"+s]:head("upperarm01."+s),["uarm"+s]:head("upperarm01."+s),["farm"+s]:head("lowerarm01."+s),["twist"+s]:head("lowerarm02."+s),["hand"+s]:head("wrist."+s),
   ["thigh"+s]:head("upperleg01."+s),["shin"+s]:head("lowerleg01."+s),["foot"+s]:head("foot."+s),["toe"+s]:tail("foot."+s)});}
 for(const b in sk.bones)if(!map[b])map[b]="head";
-for(const s of ["L","R"])for(const [i,p] of grip[s].out)V[i]=p;
+const VO=new Map();for(const s of ["L","R"])for(const [i,p] of grip[s].out){VO.set(i,V[i]);V[i]=p;}
 /* --- choose faces --- */
 const hipY=jp.thighL[1],kneeY=jp.shinL[1],ankY=jp.footL[1];
 const waist=hipY+1.35,hem=hipY-(hipY-kneeY)*.42,shoeTop=ankY+.28;
@@ -55,12 +55,12 @@ const cy=f=>f.reduce((s,i)=>s+V[i][1],0)/f.length;
 const isArm=f=>f.some(i=>Object.keys(vw[i]).some(b=>/arm|wrist|finger|meta/.test(b)&&vw[i][b]>.3));
 const F=[];
 for(const [gr,f] of faces){const y=cy(f),arm=isArm(f);
- if(gr=="body"){if(!arm&&((y<waist-.12&&y>hem+.5)||y<shoeTop-.1))continue;F.push([0,f]);}
+ if(gr=="body"){if(!arm&&((y<waist-.45&&y>hem+.5)||y<shoeTop-.1))continue;F.push([0,f]);}
  else if(gr=="helper-tights"&&!arm&&!f.some(i=>Math.abs(V[i][0])>2.9&&V[i][1]>hem-1)){if(y<waist&&y>hem)F.push([1,f]);else if(y<shoeTop)F.push([2,f]);}
  else if(/helper-[lr]-eye$/.test(gr))F.push([3,f]);}
 /* --- output verts (split by material) --- */
-const id=new Map(),P=[],I=[],M=[],SI=[],SW=[];
-for(const [m,f] of F){const q=f.map(i=>{const k=i+"_"+m;if(!id.has(k)){id.set(k,P.length);P.push(V[i]);M.push(m);
+const OR=[],id=new Map(),P=[],I=[],M=[],SI=[],SW=[];
+for(const [m,f] of F){const q=f.map(i=>{const k=i+"_"+m;if(!id.has(k)){id.set(k,P.length);P.push(V[i]);OR.push(i);M.push(m);
   const a={};for(const b in vw[i])a[map[b]]=(a[map[b]]||0)+vw[i][b];let l=Object.entries(a).sort((x,y)=>y[1]-x[1]).slice(0,4);const t=l.reduce((s,x)=>s+x[1],0)||1;if(!l.length)l=[["pelvis",1]];
   while(l.length<4)l.push(["pelvis",0]);SI.push(l.map(x=>bones.indexOf(x[0])));const w=l.map(x=>Math.round(x[1]/t*255));w[0]+=255-w.reduce((a,b)=>a+b);SW.push(w);}return id.get(k)});
  I.push(q[0],q[1],q[2]);if(q.length>3)I.push(q[0],q[2],q[3]);}
@@ -68,8 +68,13 @@ function classify(){
  // 1 chest 2 fdelt 3 sdelt 4 rdelt 5 biceps 6 triceps 7 forearm 8 lats 9 traps 10 lowback 11 abs 12 glutes 13 quads 14 hams 15 calves 16 adductors
  const T=P.map(tr),jj={};for(const k in jp)jj[k]=tr(jp[k]);const N=T.map(()=>[0,0,0]);
  for(let i=0;i<I.length;i+=3){const [a,b,c]=[I[i],I[i+1],I[i+2]],nn=cross(sub(T[b],T[a]),sub(T[c],T[a]));for(const k of [a,b,c])N[k]=add(N[k],nn);}
+ const eyeC={};for(const s of "LR"){const e=T.filter((p,i)=>M[i]==3&&(p[0]>0)==(s=="L"));eyeC[s]=[0,1,2].map(k=>e.reduce((a,p)=>a+p[k],0)/e.length);}
+ const hd=T.filter((p,i)=>p[1]>1.6);console.log("eye",eyeC.L,"headtop",Math.max(...hd.map(p=>p[1])),"z",Math.min(...hd.map(p=>p[2])),Math.max(...hd.map(p=>p[2])));
  return T.map((p,i)=>{const nn=norm(N[i].some(x=>x)?N[i]:[0,1,0]),s=p[0]>=0?"L":"R",ax=Math.abs(p[0]),y=p[1],nx=nn[0]*(s=="L"?1:-1);
+  if(M[i]==3){const c=eyeC[s];return Math.hypot(p[0]-c[0],p[1]-c[1])<.0068&&p[2]>c[2]?19:0;}
   if(M[i]>=2)return 0;
+  if((SI[i].reduce((a,b,k)=>a+(bones[b]=="head"?SW[i][k]:0),0))>120){const z=p[2],hl=1.617+Math.min(1,Math.max(0,(z+.015)/.135))*.108;if(y>hl&&!(ax>.074&&y<1.70&&z<.06&&z>-.01))return 17;
+   if(z>.115&&y>eyeC.L[1]+.016&&y<eyeC.L[1]+.0285&&ax>.014&&ax<.052)return 18;return 0;}
   const bw={};SI[i].forEach((b,k)=>bw[bones[b].replace(/[LR]$/,"")]=(bw[bones[b].replace(/[LR]$/,"")]||0)+SW[i][k]/255);
   const g=b=>bw[b]||0,arm=g("uarm")+g("shld");
   if(g("hand")>.5||g("foot")>.6||g("head")>.4||g("neck")>.75)return 0;
@@ -104,8 +109,9 @@ const Q=32767/1.2,n=P.length,buf=Buffer.alloc(n*(6+4+4+1)+(n%2?1:0)+I.length*2);
 for(const p of P){const t=tr(p);t[1]-=1;for(const x of t){buf.writeInt16LE(Math.round(x*Q),o);o+=2;}}
 for(const s of SI)for(const x of s)buf[o++]=x;for(const s of SW)for(const x of s)buf[o++]=x;const MU=classify();for(let i=0;i<n;i++)buf[o++]=M[i]|(MU[i]<<2);if(n%2)o++;
 for(const i of I){buf.writeUInt16LE(i,o);o+=2;}
-fs.writeFileSync("body.bin",buf);
+const hv=[];P.forEach((p,i)=>{if(VO.has(OR[i]))hv.push(i);});const hb=Buffer.alloc(hv.length*8);hv.forEach((i,k)=>{hb.writeUInt16LE(i,k*8);const t=tr(VO.get(OR[i]));t[1]-=1;t.forEach((x,j)=>hb.writeInt16LE(Math.round(x*Q),k*8+2+j*2));});
+fs.writeFileSync("body.bin",Buffer.concat([buf,hb]));
 const r4=a=>a.map(x=>+x.toFixed(4)),jo={};for(const k in jp)jo[k]=r4(tr(jp[k]));
 const gr={};for(const s of "LR")gr[s]={c:r4(tr(grip[s].c)),axis:r4(grip[s].axis),palm:r4(grip[s].palm),dir:r4(grip[s].dir)};
-fs.writeFileSync("rig.js","export const RIG="+JSON.stringify({n,ni:I.length,q:+(1/Q).toPrecision(8),bones,j:jo,grip:gr})+";\n");
+fs.writeFileSync("rig.js","export const RIG="+JSON.stringify({n,ni:I.length,nh:hv.length,q:+(1/Q).toPrecision(8),bones,j:jo,grip:gr})+";\n");
 console.log(n,I.length/3,buf.length,jo,gr);
