@@ -60,5 +60,5 @@ const PARTS = {
     ["Yotib shtanga yozish", "Shtanga", "Grifni peshona ortiga tushiring, yengil vazndan boshlang.", "skull crusher"],
     ["Bir qo‘lda tros yozish", "Tros", "Tirsak qimirlamasin.", "single arm cable pushdown"] ] }
 };
-// Bot va ilova tayyor bo‘lgach havolani yozing, masalan "https://t.me/mening_botim/fullbody".
-const BOT_LINK = "";
+// Botning asosiy ilovasi (Main App) havolasi: ulashilgan rejalar shu orqali Telegram ichida ochiladi.
+const BOT_LINK = "https://t.me/zalchilarbot";
