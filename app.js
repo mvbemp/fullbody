@@ -38,9 +38,13 @@ function mount() {
   $$("canvas[data-live]").forEach(c => { live.push(c); spin(c); paint(c); lazy.observe(c); });
   $$("canvas[data-ex],canvas[data-mus]").forEach(c => lazy.observe(c));
 }
+// Telefon ulgurmasa, animatsiya o‘lchami kichrayadi, harakat esa ravon qoladi.
+let quality = 1, slowN = 0;
+function pace(dt) { if (dt > .25) return; slowN = dt > .055 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 14 && quality > .55) { quality -= .2; slowN = 0; } }
 const CUE = { out: "Kuch bering, nafas chiqaring", top: "Bir soniya ushlang", in: "Sekin qaytaring, nafas oling", hold: "Bir tekis nafas oling", alt: "Bir maromda davom eting" };
 function paint(c) {
   const id = c.dataset.live, v = VW(id), s = fit(c); if (!s.w) return;
+  const q = quality; s.w = Math.round(s.w * q); s.h = Math.round(s.h * q);
   const a = G3.phase(id, v.t), b = G3.phase(id, v.t + a.T / 2);
   G3.draw(c, id, a.t, { ...s, az: v.az ?? undefined, t2: b.t, sec: v.t });
   const cue = c.parentNode.querySelector(".cue"); if (cue && cue._k !== a.k) { cue._k = a.k; cue.textContent = CUE[a.k]; }
@@ -55,7 +59,7 @@ function kick() { if (!raf && !document.hidden && g3 === "ok" && current()) { la
 function loop(now) {
   raf = 0; const c = current(); if (!c || document.hidden) return;
   const dt = last ? (now - last) / 1000 : 0;
-  if (!last || dt > .03) { last = now; const v = VW(c.dataset.live); v.t += Math.min(dt, .1) * (v.slow ? .4 : 1); paint(c); }
+  if (!last || dt > .03) { last = now; if (dt) pace(dt); const v = VW(c.dataset.live); v.t += Math.min(dt, .1) * (v.slow ? .4 : 1); paint(c); }
   raf = requestAnimationFrame(loop);
 }
 document.addEventListener("visibilitychange", kick);
@@ -171,7 +175,7 @@ if (X[start]) V = { v: "ex", id: start }; else if (M[start]) V = { v: "muscle", 
 history.replaceState(V, "");
 render();
 (async () => {
-  try { const m = await import("./body3d.js?v=4"); await m.ready("body.bin?v=4"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
+  try { const m = await import("./body3d.js?v=5"); await m.ready("body.bin?v=5"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
   render(scrollY);
 })();
 let rz, rw = innerWidth; addEventListener("resize", () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rz); rz = setTimeout(mount, 200); });

@@ -55,7 +55,7 @@ const cy=f=>f.reduce((s,i)=>s+V[i][1],0)/f.length;
 const isArm=f=>f.some(i=>Object.keys(vw[i]).some(b=>/arm|wrist|finger|meta/.test(b)&&vw[i][b]>.3));
 const F=[];
 for(const [gr,f] of faces){const y=cy(f),arm=isArm(f);
- if(gr=="body"){if(!arm&&((y<waist-.45&&y>hem+.5)||y<shoeTop-.1))continue;F.push([0,f]);}
+ if(gr=="body"){if(!arm&&((y<waist-.95&&y>hem+.5)||y<shoeTop-.1))continue;F.push([0,f]);}
  else if(gr=="helper-tights"&&!arm&&!f.some(i=>Math.abs(V[i][0])>2.9&&V[i][1]>hem-1)){if(y<waist&&y>hem)F.push([1,f]);else if(y<shoeTop)F.push([2,f]);}
  else if(/helper-[lr]-eye$/.test(gr))F.push([3,f]);}
 /* --- output verts (split by material) --- */
