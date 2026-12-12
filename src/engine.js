@@ -1,4 +1,4 @@
-import {OrthographicCamera,Texture,LinearFilter,LinearMipmapLinearFilter,Scene,PerspectiveCamera,WebGLRenderer,BufferGeometry,BufferAttribute,SkinnedMesh,Skeleton,Bone,Vector3,Quaternion,Matrix4,MeshStandardMaterial,HemisphereLight,DirectionalLight,Mesh,Group,CylinderGeometry,BoxGeometry,SphereGeometry,TorusGeometry,CircleGeometry,ShadowMaterial,PCFShadowMap,Color,Box3,Raycaster,Vector2,SRGBColorSpace,ACESFilmicToneMapping,DoubleSide,PMREMGenerator} from "three";
+import {OrthographicCamera,Texture,LinearFilter,LinearMipmapLinearFilter,Scene,PerspectiveCamera,WebGLRenderer,BufferGeometry,BufferAttribute,SkinnedMesh,Skeleton,Bone,Vector3,Quaternion,Matrix4,MeshStandardMaterial,MeshDepthMaterial,RGBADepthPacking,Vector4,HemisphereLight,DirectionalLight,Mesh,Group,CylinderGeometry,BoxGeometry,SphereGeometry,TorusGeometry,CircleGeometry,ShadowMaterial,PCFShadowMap,Color,Box3,Raycaster,Vector2,SRGBColorSpace,ACESFilmicToneMapping,DoubleSide,PMREMGenerator} from "three";
 import {RoomEnvironment} from "three/addons/environments/RoomEnvironment.js";
 import {RIG} from "./rig.js";
 import {EX as EX1} from "./exercises.js";
@@ -19,17 +19,29 @@ function build(buf,mask){
  const hv=new DataView(buf,o),po=pos.slice();for(let i=0;i<RIG.nh;i++){const k=hv.getUint16(i*8,true);for(let j=0;j<3;j++)po[k*3+j]=hv.getInt16(i*8+2+j*2,true)*RIG.q+(j==1?1:0);}
  mats=new Uint8Array(n);{let s=0;RIG.gr.forEach((c,m)=>{for(let i=s;i<s+c;i++)mats[idx[i]]=m;s+=c;});}
  rstA=[pos.slice(),po.slice()];adj=Array.from({length:n},()=>new Set());for(let i=0;i<idx.length;i+=3){const a=weld[idx[i]],b=weld[idx[i+1]],c=weld[idx[i+2]];adj[a].add(b).add(c);adj[b].add(a).add(c);adj[c].add(a).add(b);}adj=adj.map(s=>[...s]);
- sample(mask);shorts(pos,po,normals(pos,idx));
+ relax(si,sw,pos);sample(mask);shorts(pos,po,normals(pos,idx));
  const A=(a,k,nrm)=>new BufferAttribute(a,k,nrm);posA=[A(pos,3),A(po,3)];norA=[A(normals(pos,idx),3),A(normals(po,idx),3)];
  geo=new BufferGeometry();for(const [k,a] of Object.entries({position:posA[0],normal:norA[0],uv:A(uvs,2,true),skinIndex:A(si,4),skinWeight:A(sw,4,true),aR:A(rstA[0],3),color:cavity(pos,norA[0].array)}))geo.setAttribute(k,a);
  geo.setIndex(A(idx,1));const g=RIG.gr,rest=g.slice(2).reduce((a,b)=>a+b);geo.addGroup(0,g[0],0);geo.addGroup(g[0],g[1],1);geo.addGroup(g[0]+g[1],rest,2);
 }
+// Bo‘g‘im atrofida suyaklar ta’siri yumshoq o‘tadi: son, yelka va tirsak burchaksiz bukiladi.
+const HEM=.7665,WST=1.0826,TH=["thighL","thighR"].map(k=>RIG.bones.indexOf(k)),PV=RIG.bones.indexOf("pelvis"),SP=RIG.bones.indexOf("spine");
+function relax(si,sw,pos){const n=RIG.n,B=RIG.bones.length;let W=new Float32Array(n*B);for(let i=0;i<n;i++)for(let k=0;k<4;k++)W[i*B+si[i*4+k]]+=sw[i*4+k]/255;
+ // Shorti va uning ostidagi teri bitta tana bo‘lib bukiladi (bir xil UV = bir xil joy).
+ const G=Array.from(weld),root=i=>{while(G[i]!=i)i=G[i];return i;},key=new Map();for(let i=0;i<n;i++)if(mats[i]<2){const k=uvs[i*2]*65536+uvs[i*2+1],j=key.get(k);if(j===undefined)key.set(k,i);else{const a=root(i),b=root(j);if(a!=b)G[Math.max(a,b)]=Math.min(a,b);}}
+ for(let i=0;i<n;i++)G[i]=root(i);const A={};for(let i=0;i<n;i++)if(weld[i]==i&&mats[i]<2&&adj[i].length){const s=A[G[i]]||=new Set();for(const j of adj[i])s.add(G[j]);}
+ const rep=Object.keys(A).map(Number),AD=rep.map(i=>[...A[i]]);
+ for(let it=0;it<RELAX;it++){const o=W.slice();for(let r=0;r<rep.length;r++){const i=rep[r],a=AD[r],k=.5/a.length;for(let b=0;b<B;b++){let s=0;for(const j of a)s+=W[j*B+b];o[i*B+b]=W[i*B+b]*.5+s*k;}}W=o;}
+ for(let i=0;i<n;i++){if(mats[i]>1)continue;const w=G[i]*B,l=[];if(w==i*B){const y=pos[i*3+1];if(y>.96){for(const b of TH){const d=W[w+b]*ss(.98,1.07,y);W[w+b]-=d;W[w+PV]+=d;}const T=W[w+PV]+W[w+SP],s=Math.max(W[w+SP],T*ss(.96,1.085,y));W[w+SP]=s;W[w+PV]=T-s;}}for(let b=0;b<B;b++)if(W[w+b]>.004)l.push([W[w+b],b]);l.sort((x,y)=>y[0]-x[0]);l.length=Math.min(4,l.length);const s=l.reduce((a,x)=>a+x[0],0);let u=255;for(let k=3;k>=0;k--){const q=l[k];if(!q){si[i*4+k]=0;sw[i*4+k]=0;continue;}const v=k?Math.round(q[0]/s*255):u;u-=v;si[i*4+k]=q[1];sw[i*4+k]=v;}}}
+const RELAX=8;
 // Har bir nuqtada 16 mushak chetigacha masofa (mm), atlas bo‘laklaridan.
 function sample(img){const R=img.height/2,c=document.createElement("canvas");c.width=R*3;c.height=R*2;const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(img,0,0);const d=g.getImageData(0,0,R*3,R*2).data,n=RIG.n;vs=new Float32Array(n*17);
  for(let i=0;i<n;i++){if(mats[i]>1)continue;const x=Math.min(R-1,uvs[i*2]/65535*R|0),y=Math.min(R-1,uvs[i*2+1]/65535*R|0);for(let m=0;m<16;m++){const t=m/3|0;vs[i*17+m+1]=(d[((y+(t/3|0)*R)*R*3+x+t%3*R)*4+m%3]-128)/127*16;}}}
 // Shorti pastga qarab kengayadi, tanaga yopishmaydi.
-function shorts(pos,po,N){const n=RIG.n;let e=new Float32Array(n*3);for(let i=0;i<n;i++)if(mats[i]==1){const f=.002+(1-ss(.767,.93,pos[i*3+1]))*.012;e[i*3]=N[i*3]*f;e[i*3+2]=N[i*3+2]*f;}
+function shorts(pos,po,N){const n=RIG.n;let e=new Float32Array(n*3);for(let i=0;i<n;i++)if(mats[i]==1){const f=.002+(1-ss(.767,.93,pos[i*3+1]))*.004;e[i*3]=N[i*3]*f;e[i*3+2]=N[i*3+2]*f;}
  for(let it=0;it<5;it++){const b=e.slice();for(let i=0;i<n;i++)if(mats[i]==1)for(let k=0;k<3;k+=2){let s=b[weld[i]*3+k]*2,c=2;for(const j of adj[weld[i]]){s+=b[j*3+k];c++;}e[i*3+k]=s/c;}}
+ // Shorti ostidagi teri ichkariga tortiladi: bukilganda teshib chiqmaydi.
+ for(let i=0;i<n;i++)if(!mats[i]){const y=pos[i*3+1],f=-.008*ss(HEM-.006,HEM+.012,y)*(1-ss(WST-.012,WST+.004,y));if(f<0&&N[i*3]!==undefined)for(let k=0;k<3;k++)e[i*3+k]=N[i*3+k]*f*(Math.abs(pos[i*3])<.26?1:0);}
  for(let i=0;i<n*3;i++){pos[i]+=e[i];po[i]+=e[i];}}
 // Chuqurchalardagi yumshoq soya.
 function cavity(P,N){const n=RIG.n,col=new Float32Array(n*3);let cav=new Float32Array(n);
@@ -39,6 +51,19 @@ function cavity(P,N){const n=RIG.n,col=new Float32Array(n*3);let cav=new Float32
 // Ishlayotgan mushak shishishi uchun nuqta niqobi.
 export function paint(lv){const n=RIG.n,a=new Float32Array(n),on=Object.keys(lv).filter(k=>lv[k]==1).map(k=>MUS[k]);for(let i=0;i<n;i++)if(mats[i]<2){let m=-99;for(const k of on)m=Math.max(m,vs[i*17+k]);a[i]=ss(0,15.5,m);}return new BufferAttribute(a,1);}
 const U={uT:{value:0},uMask:{value:null},uFib:{value:null},uP:{value:[...Array(6)].map(()=>new Vector3())},uS:{value:[...Array(6)].map(()=>new Vector3())}};
+// Dual kvaternion: bo‘g‘im bukilganda hajm yo‘qolmaydi (chiziqli usul bilan aralash).
+const DQ={uDR:{value:RIG.bones.map(()=>new Vector4())},uDT:{value:RIG.bones.map(()=>new Vector4())},uBr:{value:0},uBc:{value:J.chest}};
+const DQH=`#define NB ${RIG.bones.length}
+uniform vec4 uDR[NB],uDT[NB];uniform float uBr;uniform vec3 uBc;vec4 gDr,gDt;
+vec3 qrot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+void dqInit(){ivec4 k=ivec4(skinIndex);vec4 w=skinWeight,a=uDR[k.x];gDr=w.x*a;gDt=w.x*uDT[k.x];float s;
+ s=dot(a,uDR[k.y])<0.?-w.y:w.y;gDr+=s*uDR[k.y];gDt+=s*uDT[k.y];s=dot(a,uDR[k.z])<0.?-w.z:w.z;gDr+=s*uDR[k.z];gDt+=s*uDT[k.z];s=dot(a,uDR[k.w])<0.?-w.w:w.w;gDr+=s*uDR[k.w];gDt+=s*uDT[k.w];float l=1./length(gDr);gDr*=l;gDt*=l;}
+vec3 dqPos(vec3 p){return qrot(gDr,p)+2.*(gDr.w*gDt.xyz-gDt.w*gDr.xyz+cross(gDr.xyz,gDt.xyz));}
+`;
+const DQV=s=>{Object.assign(s.uniforms,DQ);s.vertexShader=s.vertexShader.replace("#include <common>","#include <common>\n"+DQH)
+ .replace("#include <skinning_vertex>",`{dqInit();ivec4 k=ivec4(skinIndex);float c=dot(vec4(equal(k,ivec4(2))),skinWeight);transformed.xz+=(transformed.xz-uBc.xz)*vec2(.5,1.)*uBr*c;}
+#include <skinning_vertex>
+transformed=mix(transformed,dqPos((bindMatrix*vec4(BT,1.)).xyz),.75);`.replace("BT","gBT").replace("#include <skinning_vertex>","vec3 gBT=transformed;\n#include <skinning_vertex>"));};
 export function setMuscles(lv){U.uP.value.forEach(v=>v.set(0,0,0));U.uS.value.forEach(v=>v.set(0,0,0));for(const k in lv){const m=MUS[k]-1;(lv[k]==1?U.uP:U.uS).value[m/3|0].setComponent(m%3,1);}}
 const GL=`
 varying vec3 vR;varying float vM;uniform float uT;uniform sampler2D uMask,uFib;uniform vec3 uP[6],uS[6];float gRough,gOn,gFib;
@@ -59,11 +84,12 @@ const PAINT=k=>`#include <color_fragment>
 const BUMP=`#include <normal_fragment_maps>
  {float h=gFib*gOn*.0009;vec2 dh=vec2(dFdx(h),dFdy(h))*(1.-smoothstep(.0012,.004,length(fwidth(vR))));vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),R1=cross(sy,normal),R2=cross(normal,sx);float det=dot(sx,R1)*faceDirection;normal=normalize(abs(det)*normal-sign(det)*(dh.x*R1+dh.y*R2));}`;
 function skinMat(k){const m=new MeshStandardMaterial({vertexColors:true,map:tex.skin,normalMap:tex.normal,roughness:.6,metalness:0});const q=k?.4:1.55;m.normalScale.set(q,q*NY);m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
- sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute float aM;attribute vec3 aR;varying vec3 vR;varying float vM;uniform float uT;").replace("#include <begin_vertex>","#include <begin_vertex>\nvM=aM;vR=aR;transformed+=normal*aM*(.0005+.0050*uT);");
+ DQV(sh);sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute float aM;attribute vec3 aR;varying vec3 vR;varying float vM;uniform float uT;").replace("#include <begin_vertex>","#include <begin_vertex>\nvM=aM;vR=aR;transformed+=normal*aM*(.0005+.0050*uT);");
  sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+GL).replace("#include <color_fragment>",PAINT(k)).replace("#include <roughnessmap_fragment>","float roughnessFactor=gRough;").replace("#include <normal_fragment_maps>",BUMP)
   .replace("#include <emissivemap_fragment>",`#include <emissivemap_fragment>\n{float fr=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);totalEmissiveRadiance+=diffuseColor.rgb*(vec3(${k?"0.":".050,.016,.009"})+fr*.20);}`);};m.customProgramCacheKey=()=>"s"+k;return m;}
 const NY=1;
-const partMat=()=>new MeshStandardMaterial({map:tex.parts,alphaTest:.3,alphaToCoverage:true,side:DoubleSide,roughness:.62});
+const partMat=()=>{const m=new MeshStandardMaterial({map:tex.parts,alphaTest:.3,alphaToCoverage:true,side:DoubleSide,roughness:.62});m.onBeforeCompile=DQV;m.customProgramCacheKey=()=>"dqp";return m;};
+const depthMat=()=>{const m=new MeshDepthMaterial({depthPacking:RGBADepthPacking});m.onBeforeCompile=DQV;m.customProgramCacheKey=()=>"dqd";return m;};
 /* ---------- poser ---------- */
 const basis=(a,b)=>{const x=a.clone().normalize(),z=x.clone().cross(b).normalize(),y=z.clone().cross(x);return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,z));};
 const align=(ra,rb,a,b)=>basis(a,b).multiply(basis(ra,rb).invert());
@@ -87,14 +113,16 @@ function ik(o,target,l1,l2,pole,s=.012){const d=target.clone().sub(o);let L=d.le
  const k=o.clone().addScaledVector(dir,a).addScaledVector(e,h);return{k,end:o.clone().add(d)};}
 export class Body{
  constructor(material){this.b={};this.list=RIG.bones.map(n=>{const b=new Bone();this.b[n]=b;return b;});this.inv=RIG.bones.map(n=>{const r=J[n];return new Matrix4().makeTranslation(-r.x,-r.y,-r.z);});
-  this.mesh=new SkinnedMesh(geo,material);this.mesh.frustumCulled=false;this.group=new Group();this.list.forEach(b=>this.group.add(b));this.group.add(this.mesh);this.mesh.bind(new Skeleton(this.list,this.inv),new Matrix4());this.mesh.castShadow=true;this.mesh.receiveShadow=true;this.h={};}
+  this.mesh=new SkinnedMesh(geo,material);this.mesh.frustumCulled=false;this.group=new Group();this.list.forEach(b=>this.group.add(b));this.group.add(this.mesh);this.mesh.bind(new Skeleton(this.list,this.inv),new Matrix4());this.mesh.customDepthMaterial=depthMat();this.mesh.castShadow=true;this.mesh.receiveShadow=true;this.h={};}
  set(n,p,q){this.b[n].position.copy(p);this.b[n].quaternion.copy(q);}
  at(n,r){return (r.isVector3?r.clone():V(r)).sub(J[n]).applyQuaternion(this.b[n].quaternion).add(this.b[n].position);}
  pose(P,PR){
   const rx=a=>new Quaternion().setFromAxisAngle(X,a*D),yaw=new Quaternion().setFromAxisAngle(Y,(P.yaw||0)*D),q=a=>yaw.clone().multiply(rx(a));
-  const pit=P.pit||0,be=P.bend||0,ty=a=>new Quaternion().setFromAxisAngle(Y,a*D),tw=P.tw||0;this.set("pelvis",V(P.pel),q(pit));this.set("spine",this.at("pelvis",J.spine),q(pit+be*.45).multiply(ty(tw*.4)));this.set("chest",this.at("spine",J.chest),q(pit+be).multiply(ty(tw)));this.b.chest.scale.set(1+(P.br||0)*.5,1,1+(P.br||0));
+  const pit=P.pit||0,be=P.bend||0,ty=a=>new Quaternion().setFromAxisAngle(Y,a*D),tw=P.tw||0;this.set("pelvis",V(P.pel),q(pit));this.set("spine",this.at("pelvis",J.spine),q(pit+be*.45).multiply(ty(tw*.4)));this.set("chest",this.at("spine",J.chest),q(pit+be).multiply(ty(tw)));DQ.uBr.value=P.br||0;
   const hd=P.head||0;this.set("neck",this.at("chest",J.neck),q(pit+be+hd*.5).multiply(ty(tw*.6)));this.set("head",this.at("neck",J.head),q(pit+be+hd).multiply(ty(tw*.35)));
   for(const s of "LR"){const sg=s=="L"?1:-1,m=v=>sg>0?V(v):mir(V(v));this.leg(s,s=="R"&&P.legR?{...P,...P.legR}:P,m);this.arm(s,s=="R"&&P.R?{...P,...P.R}:s=="R"&&PR?{...P,...PR}:P,m);}
+  this.list.forEach((b,i)=>{const q=b.quaternion,r=DQ.uDR.value[i],d=DQ.uDT.value[i],t=J[RIG.bones[i]].clone().applyQuaternion(q).negate().add(b.position);r.set(q.x,q.y,q.z,q.w);
+   d.set(.5*(t.x*q.w+t.y*q.z-t.z*q.y),.5*(t.y*q.w+t.z*q.x-t.x*q.z),.5*(t.z*q.w+t.x*q.y-t.y*q.x),-.5*(t.x*q.x+t.y*q.y+t.z*q.z));});
   this.group.updateMatrixWorld(true);}
  leg(s,P,m){const R=REST[s],ft=(s=="R"&&P.footR)||P.foot||{},hip=this.at("pelvis",J["thigh"+s]);let kn,an,pole=m(P.knee||[.25,0,1]);
   if(s=="R"&&P.kneeR)pole=V(P.kneeR);
@@ -128,7 +156,7 @@ export class Body{
 /* ---------- equipment ---------- */
 const M={steel:new MeshStandardMaterial({color:"#aab4ba",metalness:.75,roughness:.32}),frame:new MeshStandardMaterial({color:"#48565f",metalness:.3,roughness:.5}),pad:new MeshStandardMaterial({color:"#20292f",roughness:.75}),rub:new MeshStandardMaterial({color:"#151b1f",roughness:.65}),plate:new MeshStandardMaterial({color:"#39434a",roughness:.55}),cable:new MeshStandardMaterial({color:"#0c1013",roughness:.6}),rope:new MeshStandardMaterial({color:"#1d252a",roughness:.95}),mat:new MeshStandardMaterial({color:"#3a4a53",roughness:.95}),wall:new MeshStandardMaterial({color:"#b9c3c8",roughness:.9}),wood:new MeshStandardMaterial({color:"#b08a5c",roughness:.8})};
 const sh=m=>{m.castShadow=true;m.receiveShadow=true;return m;};
-const cylG=new CylinderGeometry(1,1,1,20),thinG=new CylinderGeometry(1,1,1,8);
+const cylG=new CylinderGeometry(1,1,1,56),thinG=new CylinderGeometry(1,1,1,12);
 function rod(r,mat,thin){const m=sh(new Mesh(thin?thinG:cylG,mat));m.userData.r=r;return m;}
 function span(m,a,b){const d=b.clone().sub(a),L=d.length()||1e-4;m.position.copy(a).addScaledVector(d,.5);m.quaternion.setFromUnitVectors(Y,d.divideScalar(L));m.scale.set(m.userData.r,L,m.userData.r);return m;}
 const R=(a,b,r=.025,mat=M.frame)=>span(rod(r,mat),V(a),V(b));
@@ -200,8 +228,8 @@ const wob=(s,a,b)=>Math.sin(s*a)*.6+Math.sin(s*b+1.3)*.4;
 function alive(P,E,id,t,s,at){
  const lung=E.hold||E.cyc?.5+.5*Math.sin(s*2.1):E.alt?.5+.5*Math.sin(s*1.9):E.ecc?at(.12):1-at(.12);P.br=.004+.020*lung;P.shrug=(P.shrug||0)+1.1*lung;
  const v=E.cyc||E.hold?0:(at(-.04)-at(.04))*(E.ecc?-1:1),eff=E.hold?.35+.65*t:Math.max(0,Math.min(1,v*9))*Math.sin(Math.PI*Math.min(1,Math.max(0,t))),q=eff*(E.hold?1:.8);
- P.bend=(P.bend||0)+q*.16*wob(s,47,71);P.head=(P.head||0)+q*.35*wob(s,41,63)+.5*wob(s,.9,1.7);
- const f=P.foot||{},stand=!P.th&&P.pel[1]>.8&&(f.y===undefined||f.y<.1)&&Math.abs(P.pit||0)<60;
+ P.bend=(P.bend||0)+(E.hold?q*.07*wob(s,23,31):0);P.head=(P.head||0)+.5*wob(s,.9,1.7);
+ const low=f=>!f||f.y===undefined||f.y<.1,stand=!E.cyc&&!P.th&&P.pel[1]>.8&&low(E.A.foot)&&low(E.B.foot)&&Math.abs(P.pit||0)<60;
  if(stand){const w=P.footR||P.legR?.5:1;P.pel=[P.pel[0]+.0035*w*wob(s,.83,1.37),P.pel[1]-.0015*lung,P.pel[2]+.0045*w*wob(s,.61,1.13)];
   const A=E.A,B=E.B,still=(A.pit||0)==(B.pit||0)&&(A.bend||0)==(B.bend||0)&&Math.abs(A.pel[1]-B.pel[1])<.01;
   if(still&&!E.alt){P.bend-=1.5*Math.sin(Math.PI*Math.min(1,t));P.pel[2]+=.004*Math.sin(Math.PI*Math.min(1,t));}}

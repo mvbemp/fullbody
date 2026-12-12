@@ -38,9 +38,15 @@ function mount() {
   $$("canvas[data-live]").forEach(c => { live.push(c); spin(c); paint(c); lazy.observe(c); });
   $$("canvas[data-ex],canvas[data-mus]").forEach(c => lazy.observe(c));
 }
-// Telefon ulgurmasa, animatsiya o‘lchami kichrayadi, harakat esa ravon qoladi.
-let quality = 1, slowN = 0;
-function pace(dt) { if (dt > .25) return; slowN = dt > .055 ? slowN + 1 : Math.max(0, slowN - 1); if (slowN > 14 && quality > .55) { quality -= .2; slowN = 0; } }
+// Telefon ulgurmasa, rasm o‘lchami kichrayadi; foydasi bo‘lmasa (masalan, quvvat tejash rejimi), qaytariladi.
+let quality = 1, acc = 0, cnt = -60, before = 0, fixed = false;
+function pace(dt) {
+  if (dt > .1 || fixed || ++cnt <= 0) return; // boshidagi bir soniya hisobga olinmaydi
+  acc += dt; if (cnt < 40) return;
+  const avg = acc / cnt; acc = cnt = 0;
+  if (before && avg > before * .88) { quality = Math.min(1, quality + .15); fixed = true; return; }
+  before = 0; if (avg > .022 && quality > .6) { before = avg; quality -= .15; }
+}
 const CUE = { out: "Kuch bering, nafas chiqaring", top: "Bir soniya ushlang", in: "Sekin qaytaring, nafas oling", hold: "Bir tekis nafas oling", alt: "Bir maromda davom eting" };
 function paint(c) {
   const id = c.dataset.live, v = VW(id), s = fit(c); if (!s.w) return;
@@ -49,25 +55,37 @@ function paint(c) {
   G3.draw(c, id, a.t, { ...s, az: v.az ?? undefined, t2: b.t, sec: v.t });
   const cue = c.parentNode.querySelector(".cue"); if (cue && cue._k !== a.k) { cue._k = a.k; cue.textContent = CUE[a.k]; }
 }
+const moving = v => v.play || v.held || v.to != null || v.av;
+// Aylantirish: qo‘yib yuborilganda sekin to‘xtaydi, tugma bosilganda silliq buriladi.
+function turn(v, d) {
+  if (v.held) { v.av = ((v.av || 0) * .7) + (v.az - (v.pa ?? v.az)) / Math.max(d, .008) * .3; v.pa = v.az; return; }
+  v.pa = null;
+  if (v.to != null) { v.az += (v.to - v.az) * (1 - Math.exp(-9 * d)); if (Math.abs(v.to - v.az) < .3) { v.az = v.to; v.to = null; } }
+  else if (v.av) { v.az += v.av * d; v.av *= Math.exp(-4 * d); if (Math.abs(v.av) < 4) v.av = 0; }
+}
 // Bir vaqtda faqat ekran o‘rtasiga eng yaqin animatsiya yuradi.
 function current() {
   let best = null, bd = 1e9; const mid = innerHeight / 2;
-  for (const c of live) if (c._on > 0 && VW(c.dataset.live).play) { const r = c.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - mid); if (d < bd) { bd = d; best = c; } }
+  for (const c of live) if (c._on > 0 && moving(VW(c.dataset.live))) { const r = c.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - mid); if (d < bd) { bd = d; best = c; } }
   return best;
 }
 function kick() { if (!raf && !document.hidden && g3 === "ok" && current()) { last = 0; raf = requestAnimationFrame(loop); } }
 function loop(now) {
   raf = 0; const c = current(); if (!c || document.hidden) return;
   const dt = last ? (now - last) / 1000 : 0;
-  if (!last || dt > .03) { last = now; if (dt) pace(dt); const v = VW(c.dataset.live); v.t += Math.min(dt, .1) * (v.slow ? .4 : 1); paint(c); }
+  if (!last || dt > .012) { // 60 kadr; 120 Hz ekranda ham ortiqcha chizilmaydi
+    last = now; if (dt) pace(dt); const v = VW(c.dataset.live), d = Math.min(dt, .05);
+    v.rate = (v.rate ?? 1) + ((v.slow ? .4 : 1) - (v.rate ?? 1)) * (1 - Math.exp(-d * 6)); v.dt = v.dt ? v.dt + (d - v.dt) * .2 : d;
+    if (v.play) v.t += v.dt * v.rate; turn(v, d); paint(c);
+  }
   raf = requestAnimationFrame(loop);
 }
 document.addEventListener("visibilitychange", kick);
 function spin(c) { // barmoq bilan yonga surib, modelni aylantirish
   const id = c.dataset.live, v = VW(id);
-  c.onpointerdown = e => { const x0 = e.clientX, a0 = v.az ?? G3.EX[id].az ?? 35; c.setPointerCapture(e.pointerId); c._drag = false;
-    c.onpointermove = m => { if (Math.abs(m.clientX - x0) > 6) c._drag = true; v.az = a0 - (m.clientX - x0) * .7; paint(c); };
-    c.onpointerup = c.onpointercancel = () => c.onpointermove = null; };
+  c.onpointerdown = e => { const x0 = e.clientX, a0 = v.az ?? G3.EX[id].az ?? 35; c.setPointerCapture(e.pointerId); c._drag = false; v.az = a0; v.to = null; v.av = 0;
+    c.onpointermove = m => { if (Math.abs(m.clientX - x0) > 6) c._drag = true; if (!c._drag) return; v.held = true; v.az = a0 - (m.clientX - x0) * .7; kick(); };
+    c.onpointerup = c.onpointercancel = () => { c.onpointermove = null; v.held = false; if (calm) v.av = 0; kick(); }; };
 }
 
 /* ---------- tavsiya ---------- */
@@ -158,7 +176,7 @@ document.addEventListener("click", e => {
   else if (d.do) DO[d.do](b);
   else if (d.musOpen) go({ v: "muscle", id: d.musOpen });
   else if (d.open) go({ v: "ex", id: d.open });
-  else if (d.cam) { VW(V.id).az = +d.cam; if (G3) paint($("canvas[data-live]")); }
+  else if (d.cam) { const v = VW(V.id), a = v.az ?? G3?.EX[V.id].az ?? 35; v.av = 0; if (calm) { v.az = +d.cam; if (G3) paint($("canvas[data-live]")); } else { v.az = a; v.to = a + ((+d.cam - a) % 360 + 540) % 360 - 180; kick(); } }
   else if ("gear" in d) { gear = d.gear || null; try { gear ? localStorage.setItem("gear", gear) : localStorage.removeItem("gear"); } catch {} skip = {}; render(); }
 });
 
@@ -175,7 +193,7 @@ if (X[start]) V = { v: "ex", id: start }; else if (M[start]) V = { v: "muscle", 
 history.replaceState(V, "");
 render();
 (async () => {
-  try { const m = await import("./body3d.js?v=6"); await m.ready("body.bin?v=6"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
+  try { const m = await import("./body3d.js?v=7"); await m.ready("body.bin?v=7"); G3 = m; g3 = "ok"; } catch (e) { console.warn(e); g3 = "fail"; }
   render(scrollY);
 })();
 let rz, rw = innerWidth; addEventListener("resize", () => { if (innerWidth === rw) return; rw = innerWidth; clearTimeout(rz); rz = setTimeout(mount, 200); });

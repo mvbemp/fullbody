@@ -36,9 +36,9 @@ ch_squeeze:E({...SUP(),hand:[.062,.84,.02],pole:[1,-.4,.6],g:[0,0,1]},{hand:[.06
 ch_infly:E({...INC(),u:[.95,.05,.12],f:[.62,.78,.16],g:[0,-.3,1]},{u:[.22,.95,.25],f:[-.16,1,.06],g:[0,-.1,1]},{p:["chest"],s:["fdelt"],az:30,el:12,props:[["seat",.46,.1,52,.85],["dbs"]]}),
 ch_pullover:E({...SUP(),hand:[.045,1.20,-.10],pole:[1,.1,.3],g:[-.7,.1,.7]},{hand:[.045,.80,-.64],pole:[1,.4,.1],g:[-.7,-.7,.1]},{ecc:1,p:["chest","lats"],s:["triceps"],az:70,el:12,props:[["flat",-.46,.62],["oneDb",.02,0]]}),
 ch_cpress:E({...STAG,pit:8,head:-4,hand:[.36,1.20,.16],pole:[1,-.1,-.6],g:"o"},{hand:[.11,1.24,.60]},{p:["chest"],s:["fdelt","triceps"],az:26,el:8,props:[["cable1","L",[1.05,1.25,-.3]],["cable1","R",[-1.05,1.25,-.3]],...XT()],fit:[[1.15,1.8,-.3],[-1.15,1.8,-.3]]}),
-ch_push:E({...PL(19.5),hand:[.29,.035,.36],pole:[.8,.3,-1],g:"o",...PDB,head:-14},0,{fn:mixP(PL)(19.5,7),ecc:1,open:1,p:["chest"],s:["triceps","fdelt","abs"],az:58,el:12,props:[["mat",-1.0,.7]]}),
+ch_push:E({...PL(18.2),hand:[.29,.035,.36],pole:[.8,.3,-1],g:"o",...PDB,head:-14},0,{fn:mixP(PL)(18.2,7),ecc:1,open:1,p:["chest"],s:["triceps","fdelt","abs"],az:58,el:12,props:[["mat",-1.0,.7]]}),
 ch_pushk:E({...PK(35),hand:[.29,.035,.30],pole:[.8,.3,-1],g:"o",...PDB,head:-18},0,{fn:mixP(PK)(35,12),ecc:1,open:1,p:["chest"],s:["triceps","fdelt"],az:58,el:12,props:[["mat",-1.0,.7]]}),
-ch_pushi:E({...PL(42),hand:[.29,.475,.16],pole:[.8,.3,-1],g:"o",...PDB,head:-14},0,{fn:mixP(PL)(42,26),ecc:1,open:1,p:["chest"],s:["triceps","fdelt"],az:60,el:8,props:[["cross",.17]]}),
+ch_pushi:E({...PL(40.6),hand:[.29,.475,.16],pole:[.8,.3,-1],g:"o",...PDB,head:-14},0,{fn:mixP(PL)(40.6,26),ecc:1,open:1,p:["chest"],s:["triceps","fdelt"],az:60,el:8,props:[["cross",.17]]}),
 /* ---- yelka ---- */
 sh_arnold:E({...SIT(.48),pit:-6,hand:[.13,1.27,.22],pole:[.5,-1,.3],g:[-.95,0,.3]},{hand:[.20,1.66,0],pole:[.8,-1,.2],g:[.95,0,.3]},{p:["fdelt","sdelt"],s:["triceps"],az:32,el:8,props:[["seat",.48,0,8,.85],["dbs"]]}),
 sh_stdb:E({...ST,hand:[.40,1.50,.05],pole:[.8,-1,.2],g:"o"},{hand:[.20,1.98,.0]},{p:["fdelt","sdelt"],s:["triceps","abs"],az:32,el:6,props:[["dbs"]]}),
@@ -55,7 +55,7 @@ tr_bb:E({...ST,u:[.12,-1,.02],f:[.08,-1,.13],g:"o"},{shrug:20},{p:["traps"],s:["
 tr_db:E({...ST,u:[.12,-1,0],f:[.08,-1,.08],g:"n"},{shrug:20},{p:["traps"],s:["forearm"],az:150,el:8,props:[["dbs"]]}),
 tr_smith:E({...ST,u:[.14,-1,.02],f:[.10,-1,.13],g:"o"},{shrug:20},{p:["traps"],s:["forearm"],az:150,el:6,props:[["smith",.085,.72],["bar",1.75,BIG]]}),
 tr_cable:E({...ST,u:[.08,-1,.06],f:[.04,-1,.16],g:"o"},{shrug:20},{p:["traps"],s:["forearm"],az:128,el:8,props:[["cable",[0,.14,.62],"bar",.6],["tower",0,.80,2.1],["stack",0,.84,.15]]}),
-tr_farm:E({pel:[0,.925,-.05],u:[.13,-1,0],f:[.09,-1,.06],g:"n"},0,{cyc:1.25,fn:t=>{const f=o=>{const a=2*Math.PI*(t+o);return{x:.10,y:.085+.10*Math.max(0,-Math.sin(a)),z:-.03+.24*Math.cos(a),pit:-Math.sin(a)>0?22*-Math.sin(a):10*Math.max(0,-Math.cos(a)),yaw:6};};return{pel:[.018*Math.sin(2*Math.PI*t),.905+.018*Math.cos(4*Math.PI*t+Math.PI),-.05],foot:f(0),footR:f(.5),tw:5*Math.cos(2*Math.PI*t),knee:[.1,0,1]};},p:["traps","forearm"],s:["abs","glutes"],az:138,el:6,props:[["dbs"]]}),
+tr_farm:E({pel:[0,.925,-.05],u:[.13,-1,0],f:[.09,-1,.06],g:"n"},0,{cyc:1.25,fn:t=>{const f=o=>{const a=2*Math.PI*(t+o);return{x:.10,y:.085+.11*Math.max(0,-Math.sin(a))**2,z:-.03+.24*Math.cos(a),pit:10*Math.max(0,-Math.cos(a))**2+20*Math.max(0,-Math.sin(a))**2,yaw:6};};return{pel:[.018*Math.sin(2*Math.PI*t),.905+.018*Math.cos(4*Math.PI*t+Math.PI),-.05],foot:f(0),footR:f(.5),tw:5*Math.cos(2*Math.PI*t),knee:[.1,0,1]};},p:["traps","forearm"],s:["abs","glutes"],az:138,el:6,props:[["dbs"]]}),
 tr_yraise:E({...INCP,u:[.10,-1,.10],f:[.04,-1,.14],g:"n"},{u:[.55,.42,.78],f:[.50,.50,.80]},{p:["traps"],s:["rdelt","sdelt"],az:150,el:12,props:[...INCB,["dbs"]]}),
 tr_rack:E({pel:[0,.87,-.27],pit:46,head:-14,foot:{x:.16,yaw:10},hand:[.27,.60,.11],pole:[.8,0,-.6],g:"o"},{...ST,pit:0,head:0,hand:[.25,.80,.13]},{p:["traps","lowback"],s:["glutes","hams","forearm"],az:54,el:8,props:[["bar",1.9,BIG],["rods",[[-.46,.03,.11],[-.46,.57,.11],.035],[[.46,.03,.11],[.46,.57,.11],.035],[[-.46,.03,-.15],[-.46,.03,.38],.03],[[.46,.03,-.15],[.46,.03,.38],.03]]]}),
 /* ---- qanot ---- */
@@ -97,7 +97,7 @@ bi_cross:E({...ST,u:[.14,-1,0],f:[.06,-1,.10],g:"n"},{u:[.06,-1,.14],f:[-.62,.58
 /* ---- tritseps ---- */
 ti_kick:E({...OLD.orqab1.A,hand:undefined,pole:undefined,u:[.08,.30,-1],f:[.02,-1,.08],g:"n"},{f:[.04,.22,-1]},{p:["triceps"],s:["rdelt"],az:66,el:12,props:OLD.orqab1.props}),
 ti_bench:E({pel:[0,.53,.15],pit:2,foot:{x:.13,z:.86,y:.07,pit:-22,yaw:6},knee:[.1,1,.3],hand:[.21,.475,-.09],pole:[.15,.1,-1],g:"o",wr:78},{pel:[0,.31,.18],pit:6},{ecc:1,open:1,p:["triceps"],s:["chest","fdelt"],az:68,el:8,props:[["cross",-.22]]}),
-ti_diam:E({...PL(19.5),hand:[.075,.035,.34],pole:[.6,.3,-1],g:[1,0,-.5],...PDB,head:-14},0,{fn:mixP(PL)(19.5,8),ecc:1,open:1,p:["triceps","chest"],s:["fdelt","abs"],az:58,el:12,props:[["mat",-1.0,.7]]}),
+ti_diam:E({...PL(18),hand:[.075,.035,.34],pole:[.6,.3,-1],g:[1,0,-.5],...PDB,head:-14},0,{fn:mixP(PL)(18,8),ecc:1,open:1,p:["triceps","chest"],s:["fdelt","abs"],az:58,el:12,props:[["mat",-1.0,.7]]}),
 ti_rev:E({...OLD.tricepsa0.A,g:"u"},{...OLD.tricepsa0.B,g:"u"},{p:["triceps"],s:["forearm"],az:62,el:6,props:OLD.tricepsa0.props}),
 ti_oneover:E({...SIT(.48),pit:-2,u:[.16,1,.06],f:[-.30,-.62,-.72],g:[1,0,-.2],R:{hand:[.24,.64,.26],pole:[1,.2,-.6],g:"o"}},{u:[.12,1,.04],f:[.0,1,.02],g:[1,0,-.2]},{p:["triceps"],s:[],az:140,el:8,props:[["seat",.48,0,null],["dbs","L"]]}),
 ti_lydb:E({...SUP(),u:[.04,1,-.20],f:[.0,1,-.12],g:[0,0,1]},{u:[.04,1,-.24],f:[.02,-.20,-1],g:[0,1,0]},{ecc:1,p:["triceps"],s:[],az:60,el:14,props:[["flat",-.46,.62],["dbs"]]}),
